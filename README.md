@@ -10,7 +10,10 @@ Visual language-learning PWA: point the camera at anything, tap it, learn the wo
 - Settings: level (Beginner/Intermediate/Advanced) and corrections on/off.
 - Maskable icons, Apple touch icon, offline caching, Cloudflare headers.
 
-## Deploy — Cloudflare Pages (recommended)
+## Deploy — Cloudflare (Workers or Pages)
+**Workers (dashboard “Create → Import a repository”):** works out of the box via `wrangler.jsonc` + `worker.js`. Build command blank, deploy command `npx wrangler deploy`. Add `ANTHROPIC_API_KEY` under the Worker’s Settings → Variables and Secrets (as a Secret).
+
+**Pages:**
 1. Pages project connected to this repo, branch `main`, no build command, output directory `/`.
 2. Settings → Variables and Secrets → add **ANTHROPIC_API_KEY** (or **OPENAI_API_KEY**). Optional `YAPSI_MODEL`.
 3. The AI runs from `functions/api.js` at `/api`. Keys never reach the browser.

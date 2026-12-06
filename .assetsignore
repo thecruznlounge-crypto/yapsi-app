@@ -1,0 +1,7 @@
+.git
+.assetsignore
+worker.js
+wrangler.jsonc
+functions
+api.php
+README.md
