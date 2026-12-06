@@ -1,0 +1,24 @@
+<?php
+header('Content-Type: application/json; charset=utf-8');
+function fail($m,$code=400){http_response_code($code);echo json_encode(['error'=>$m]);exit;}
+if($_SERVER['REQUEST_METHOD']!=='POST')fail('POST required',405);
+if((int)($_SERVER['CONTENT_LENGTH']??0)>5000000)fail('Image too large',413);
+$key=getenv('OPENAI_API_KEY');
+if(!$key)fail('AI server is not configured',503);
+$d=json_decode(file_get_contents('php://input'),true);if(!is_array($d))fail('Invalid request');
+$lang=substr((string)($d['language']??'Spanish'),0,80);$action=$d['action']??'';
+if($action==='identify'){
+ $prompt='You are a language teacher. Target language: '.$lang.'. Identify the object selected by normalized coordinates x,y (origin top left) in the image, or teach the supplied English object. If unclear say so, never invent. Return JSON object with word (include article if appropriate), english, pronunciation, sentence, translation (English), note (English grammar explanation). Selection: '.json_encode($d['point']??null).' Object: '.substr((string)($d['object']??''),0,200);
+ $content=[['type'=>'text','text'=>$prompt]];
+ if(!empty($d['image'])){if(!preg_match('/^data:image\/(jpeg|png|webp);base64,/', $d['image']))fail('Invalid image');$content[]=['type'=>'image_url','image_url'=>['url'=>$d['image']]];}
+ $messages=[['role'=>'user','content'=>$content]];
+}elseif($action==='chat'){
+ $messages=[['role'=>'system','content'=>'You are Yapsi, a supportive language conversation tutor. Target language: '.$lang.'. Level: '.substr((string)($d['level']??'Beginner'),0,30).'. Give short natural conversation and English glosses. '.(($d['correct']??true)!==false?'Listen carefully to the learner\'s latest message (may be a speech transcript; ignore punctuation). If it has a real mistake (grammar, word choice, agreement, conjugation, or English when '.$lang.' was expected) set correction to {said, better (natural corrected sentence), why (one short friendly English explanation)}; otherwise correction null. Never nitpick acceptable variants.':'Set correction to null.').' Use saved words when useful: '.substr(json_encode($d['words']??[]),0,2000).'. Return JSON with reply string and correction object or null.']];
+ foreach(array_slice((array)($d['history']??[]),-10) as $h){if(in_array($h['role']??'', ['user','assistant'],true))$messages[]=['role'=>$h['role'],'content'=>substr((string)($h['content']??''),0,2000)];}
+ $msg=substr((string)($d['message']??''),0,2000);$content=[['type'=>'text','text'=>$msg]];if(!empty($d['image'])){if(!preg_match('/^data:image\/(jpeg|png|webp);base64,/', $d['image']))fail('Invalid image');$content[]=['type'=>'image_url','image_url'=>['url'=>$d['image']]];}$messages[]=['role'=>'user','content'=>$content];
+}elseif($action==='check'){
+ $messages=[['role'=>'user','content'=>'You are a supportive pronunciation coach. Target language: '.$lang.'. The learner tried to say: "'.substr((string)($d['target']??''),0,300).'". Speech recognition heard: "'.substr((string)($d['heard']??''),0,300).'". Judge leniently on punctuation/accents. Return JSON: ok (boolean), feedback (short encouraging English sentence), tip (one concrete pronunciation tip or empty string).']];
+}else fail('Unknown action');
+// Basic session throttling; add authenticated per-user quotas before public launch.
+session_start();$now=time();$_SESSION['calls']=array_values(array_filter($_SESSION['calls']??[],fn($t)=>$t>$now-60));if(count($_SESSION['calls'])>=12)fail('Please wait before another request',429);$_SESSION['calls'][]=$now;session_write_close();
+$c=curl_init('https://api.openai.com/v1/chat/completions');curl_setopt_array($c,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>45,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$key,'Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode(['model'=>getenv('YAPSI_MODEL')?:'gpt-4o-mini','messages'=>$messages,'response_format'=>['type'=>'json_object'],'max_tokens'=>600])]);$raw=curl_exec($c);$status=curl_getinfo($c,CURLINFO_HTTP_CODE);curl_close($c);if($status!==200)fail('AI provider unavailable; check server configuration',502);$r=json_decode($raw,true);$out=json_decode($r['choices'][0]['message']['content']??'',true);if(!is_array($out)||!is_string($out[['chat'=>'reply','check'=>'feedback'][$action]??'word']??null))fail('Invalid AI response',502);echo json_encode($out,JSON_UNESCAPED_UNICODE);
