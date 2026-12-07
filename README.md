@@ -2,6 +2,13 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.3: point, circle, or scan everything
+- **Tap** a spot or **circle/trace** around something. A circle names exactly what's inside it: the whole car, or just the car door.
+- **Multi-select**: mix up to 6 taps and circles (numbered). They're identified together in one AI call, and each gets its own tag.
+- **Scan** (the bottom scan button) finds every main object in view at once.
+- Tags stay on screen (up to 8). With 2 or more: **Use these together** (sentences combining them) or **Clear**.
+- The AI sees your numbered yellow marks drawn on the image, so part-vs-whole is precise.
+
 ## New in 4.2: learning path
 - **Native ⇄ Learning pairs everywhere**: tag, lesson, cards and lists show e.g. *Native (Español): el perro* next to *Learning (日本語): 犬 · いぬ · inu*. Offline readings cover Japanese (kana + romaji), Mandarin (pinyin) and Arabic, and Korean is romanized automatically.
 - **Auto study plan**: anything you scan or search joins your plan (Settings → Add to my study plan). Each language starts you with 5 everyday items.

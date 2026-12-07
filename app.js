@@ -117,29 +117,107 @@ function flag() {
   $('flag').setAttribute('aria-label', 'Change language: ' + names[codes.indexOf(lang)]);
 }
 flag();
+// ---------- Tags: one or many objects on screen ----------
+let tags = []; // [{ d, a: {x, y} }]  (a = screen anchor 0..1)
+const MAX_TAGS = 8;
 function clearTag() {
-  $('tag').hidden = true;
-  $('marker').hidden = true;
+  tags = [];
   current = null;
+  clearMarks();
+  renderTags();
 }
 function showTag() {
+  // Single tag (lookups, lessons, language switch with one item)
   if (!current) return;
   $('panel').hidden = true;
-  const tw = $('tagword'),
-    rd = readOf(current),
-    nw = nativeWord(current);
-  tw.replaceChildren(document.createTextNode(flags[codes.indexOf(current.lang)] + ' ' + current.word + (rd ? ' · ' + rd : '')));
-  if (nw) tw.append(node('small', flags[codes.indexOf(native)] + ' ' + nw));
-  $('tag').hidden = false;
-  let t = $('tag'),
-    x = anchor.x * innerWidth,
-    y = anchor.y * innerHeight;
-  t.style.left = Math.max(8, Math.min(innerWidth - t.offsetWidth - (innerWidth < 700 ? 92 : 8), x + 24)) + 'px';
-  t.style.top = Math.max(76, Math.min(innerHeight - t.offsetHeight - 80, y - t.offsetHeight - 12)) + 'px';
+  tags = [{ d: current, a: { ...anchor } }];
+  renderTags();
 }
-window.addEventListener('resize', () => {
-  if (!$('tag').hidden) showTag();
-});
+function addTags(list) {
+  tags = [...tags, ...list].slice(-MAX_TAGS);
+  current = list[list.length - 1]?.d || current;
+  renderTags();
+}
+function removeTag(t) {
+  tags = tags.filter((x) => x !== t);
+  if (current === t.d) current = tags[tags.length - 1]?.d || null;
+  renderTags();
+}
+function renderTags() {
+  document.querySelectorAll('.mtag').forEach((x) => x.remove());
+  $('tag').hidden = true;
+  const placed = [];
+  tags.forEach((t) => {
+    const d = t.d,
+      el = node('div', '');
+    el.className = 'mtag';
+    const tw = node('span', ''),
+      rd = readOf(d),
+      nw = nativeWord(d);
+    tw.className = 'tw';
+    tw.append(document.createTextNode(flags[codes.indexOf(d.lang)] + ' ' + d.word + (rd ? ' · ' + rd : '')));
+    if (nw) tw.append(node('small', flags[codes.indexOf(native)] + ' ' + nw));
+    el.append(
+      tw,
+      button('sound', 'Hear word', () => say(d.word, d.lang)),
+      button('chat', 'Open lesson', () => {
+        current = d;
+        lesson();
+      }),
+      button('close', 'Dismiss tag', () => removeTag(t)),
+    );
+    $('stage').append(el);
+    const W = el.offsetWidth,
+      H = el.offsetHeight,
+      right = innerWidth < 700 ? 92 : 8;
+    let x = Math.max(8, Math.min(innerWidth - W - right, t.a.x * innerWidth + 24)),
+      y = Math.max(76, Math.min(innerHeight - H - (tags.length > 1 ? 140 : 80), t.a.y * innerHeight - H - 12));
+    // nudge down/up until it doesn't overlap an earlier tag
+    for (let k = 0; k < 12 && placed.some((p) => x < p.x + p.w && x + W > p.x && y < p.y + p.h + 6 && y + H + 6 > p.y); k++)
+      y = y + H + 8 > innerHeight - 80 ? 76 + k * (H + 8) : y + H + 8;
+    placed.push({ x, y, w: W, h: H });
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+  });
+  // group actions when several items are tagged
+  let bar = $('tagbar');
+  if (tags.length > 1) {
+    if (!bar) {
+      bar = node('div', '');
+      bar.id = 'tagbar';
+      $('stage').append(bar);
+    }
+    bar.replaceChildren(
+      pill('💬 Use these ' + tags.length + ' together', useTogether),
+      pill('Clear', clearTag),
+    );
+  } else bar?.remove();
+}
+function useTogether() {
+  const words = tags.map((t) => t.d.word);
+  openPanel('chat');
+  $('message').value =
+    'Using these words together: ' +
+    words.join(', ') +
+    '. Show me 2 short natural sentences that combine them (with ' +
+    langName(native) +
+    ' translations), then ask me to make my own and correct me.';
+  chat();
+}
+window.addEventListener('resize', () => tags.length && renderTags());
+
+// numbered markers for multi-tap
+function clearMarks() {
+  document.querySelectorAll('.mk,#trace path').forEach((x) => x.remove());
+  $('marker').hidden = true;
+}
+function mark(cx, cy, n) {
+  const m = node('div', String(n));
+  m.className = 'mk';
+  m.style.left = cx + 'px';
+  m.style.top = cy + 'px';
+  $('stage').append(m);
+}
 function status(t) {
   $('status').textContent = t;
   $('status').hidden = !t;
@@ -273,7 +351,7 @@ function fullscreen() {
       .requestFullscreen?.()
       .catch(() => status('Already using the full viewport'));
 }
-function frame() {
+function frame(marks) {
   let v = $('video').hidden ? $('photo') : $('video'),
     w = v.videoWidth || v.naturalWidth,
     h = v.videoHeight || v.naturalHeight;
@@ -282,7 +360,30 @@ function frame() {
     s = Math.min(1, 1000 / Math.max(w, h));
   c.width = w * s;
   c.height = h * s;
-  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  const g = c.getContext('2d');
+  g.drawImage(v, 0, 0, c.width, c.height);
+  // Draw the user's selections (numbered yellow dots / traced outlines) so the AI sees exactly what was meant.
+  (marks || []).forEach((m, i) => {
+    const lw = Math.max(3, c.width / 220),
+      W = c.width,
+      H = c.height;
+    g.lineWidth = lw;
+    g.strokeStyle = '#ffd000';
+    g.shadowColor = '#000';
+    g.shadowBlur = lw;
+    g.beginPath();
+    if (m.poly) {
+      m.poly.forEach(([px, py], k) => (k ? g.lineTo(px * W, py * H) : g.moveTo(px * W, py * H)));
+      g.closePath();
+    } else g.arc(m.x * W, m.y * H, Math.min(W, H) * 0.035, 0, 7);
+    g.stroke();
+    const lx = (m.poly ? m.box[0] : m.x) * W,
+      ly = (m.poly ? m.box[1] : m.y) * H - lw * 4;
+    g.font = 'bold ' + Math.round(lw * 7) + 'px system-ui';
+    g.fillStyle = '#ffd000';
+    g.fillText(String(i + 1), Math.max(2, lx), Math.max(lw * 7, ly));
+    g.shadowBlur = 0;
+  });
   return c.toDataURL('image/jpeg', 0.8);
 }
 $('upload').onchange = (e) => {
@@ -296,29 +397,113 @@ $('upload').onchange = (e) => {
   $('welcome').hidden = true;
   status('Tap an object in the photo');
 };
-function point(e) {
-  $('panel').hidden = true;
-  let v = e.currentTarget,
-    r = v.getBoundingClientRect(),
+// Tap one or several objects: taps within ~1s are identified together in one AI call.
+let pending = [],
+  tapTimer;
+function visibleMedia() {
+  return $('video').hidden ? $('photo') : $('video');
+}
+function geom(v) {
+  const r = v.getBoundingClientRect(),
     w = v.videoWidth || v.naturalWidth,
     h = v.videoHeight || v.naturalHeight;
-  if (!w) return;
-  let s = Math.max(r.width / w, r.height / h),
-    x = (e.clientX - r.left - (r.width - w * s) / 2) / (w * s),
-    y = (e.clientY - r.top - (r.height - h * s) / 2) / (h * s);
-  if (x < 0 || x > 1 || y < 0 || y > 1) return;
-  anchor = { x: e.clientX / innerWidth, y: e.clientY / innerHeight };
-  $('marker').hidden = false;
-  $('marker').style.left = e.clientX + 'px';
-  $('marker').style.top = e.clientY + 'px';
-  identify({ x, y });
+  return { r, w, h, s: w ? Math.max(r.width / w, r.height / h) : 0 };
 }
-$('video').onclick = point;
-$('photo').onclick = point;
-function scanCenter() {
-  anchor = { x: 0.5, y: 0.5 };
-  if (frame()) identify({ x: 0.5, y: 0.5 });
-  else status('Open the camera or upload a photo first');
+function toImage(v, cx, cy) {
+  const { r, w, h, s } = geom(v);
+  return [(cx - r.left - (r.width - w * s) / 2) / (w * s), (cy - r.top - (r.height - h * s) / 2) / (h * s)];
+}
+let drag = null;
+function traceLayer() {
+  let svg = $('trace');
+  if (!svg) {
+    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.id = 'trace';
+    $('stage').append(svg);
+  }
+  return svg;
+}
+function drawPath(pts, done) {
+  const svg = traceLayer(),
+    p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M' + pts.map((q) => q.join(',')).join('L') + (done ? 'Z' : ''));
+  p.setAttribute('class', done ? 'done' : 'live');
+  svg.append(p);
+  return p;
+}
+function pdown(e) {
+  if (!geom(e.currentTarget).w) return;
+  $('panel').hidden = true;
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+  drag = { v: e.currentTarget, pts: [[e.clientX, e.clientY]], path: null };
+}
+function pmove(e) {
+  if (!drag) return;
+  const [x0, y0] = drag.pts[drag.pts.length - 1];
+  if (Math.hypot(e.clientX - x0, e.clientY - y0) < 4) return;
+  drag.pts.push([e.clientX, e.clientY]);
+  drag.path?.remove();
+  if (drag.pts.length > 3) drag.path = drawPath(drag.pts);
+}
+function pup(e) {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  d.path?.remove();
+  const xs = d.pts.map((q) => q[0]),
+    ys = d.pts.map((q) => q[1]),
+    span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  if (pending.length >= 6) return status('Up to 6 at a time');
+  if (span < 28) return select(d.v, e.clientX, e.clientY); // a tap
+  // a trace: simplify, convert to image coords, keep the outline on screen until identified
+  const step = Math.max(1, Math.floor(d.pts.length / 40)),
+    scr = d.pts.filter((_, i) => i % step === 0);
+  drawPath(scr, true);
+  const poly = scr.map(([cx, cy]) => toImage(d.v, cx, cy).map((n) => Math.min(1, Math.max(0, n))));
+  const px = poly.map((q) => q[0]),
+    py = poly.map((q) => q[1]),
+    box = [Math.min(...px), Math.min(...py), Math.max(...px), Math.max(...py)];
+  const cx = Math.max(...xs),
+    cy = Math.min(...ys);
+  queue({ x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, box, poly, a: { x: cx / innerWidth, y: (cy + 30) / innerHeight } }, Math.min(...xs), cy);
+}
+function select(v, cx, cy) {
+  const [x, y] = toImage(v, cx, cy);
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  queue({ x, y, a: { x: cx / innerWidth, y: cy / innerHeight } }, cx, cy);
+}
+function queue(sel, mx, my) {
+  pending.push(sel);
+  mark(mx, my, pending.length);
+  status(pending.length === 1 ? 'Tap or circle more to add them…' : pending.length + ' selected…');
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(flushTaps, 1400);
+}
+['video', 'photo'].forEach((id) => {
+  const v = $(id);
+  v.draggable = false;
+  v.ondragstart = (e) => e.preventDefault();
+  v.oncontextmenu = (e) => e.preventDefault();
+  v.onpointerdown = pdown;
+  v.onpointermove = pmove;
+  v.onpointerup = pup;
+  v.onpointercancel = () => {
+    drag?.path?.remove();
+    drag = null;
+  };
+});
+async function flushTaps() {
+  if (busy) return (tapTimer = setTimeout(flushTaps, 500));
+  const pts = pending;
+  pending = [];
+  if (!pts.length) return;
+  anchor = pts[pts.length - 1].a;
+  await identifyMany(pts);
+}
+// Scan: find every main object in view
+async function scanCenter() {
+  if (!frame()) return status('Open the camera or upload a photo first');
+  await identifyMany(null);
 }
 let API = localStorage.yapsiApi || 'api';
 async function api(d) {
@@ -404,23 +589,50 @@ function localLesson(row) {
   };
 }
 async function identify(p) {
+  // single point (kept for compatibility)
+  return identifyMany([{ ...p, a: { ...anchor } }]);
+}
+const region = (p) => ({ x: +p.x.toFixed(3), y: +p.y.toFixed(3), ...(p.box ? { box: p.box.map((n) => +n.toFixed(3)), traced: true } : {}) });
+async function identifyMany(pts) {
   $('panel').hidden = true;
   if (busy) return;
-  $('tag').hidden = true;
-  let image = frame();
+  const image = frame(pts || []);
   if (!image) return;
   busy = true;
-  status('Yapsi is looking…');
+  status(pts ? (pts.length > 1 ? 'Yapsi is looking at ' + pts.length + ' things…' : 'Yapsi is looking…') : 'Finding everything in view…');
   try {
-    let d = await api({ action: 'identify', image, point: p });
-    current = { ...d, lang, native_lang: native };
-    cacheId(current);
-    showTag();
-    autoAdd(current);
-    if (mode === 'video') say(d.word + '. ' + d.sentence);
-    status('Object identified');
+    let items;
+    if (pts && pts.length === 1) {
+      const d = await api({ action: 'identify', image, marked: true, point: region(pts[0]) });
+      items = [{ ...d, x: pts[0].x, y: pts[0].y }];
+    } else {
+      const r = await api({ action: 'identify', image, ...(pts ? { marked: true, points: pts.map(region) } : { all: true }) });
+      items = (r.items || []).filter((d) => d && d.word);
+    }
+    if (!items.length) throw Error('Nothing clear enough to name — try closer');
+    const g = geom(visibleMedia());
+    const list = items.map((d, i) => {
+      const it = { ...d, lang, native_lang: native };
+      delete it.x;
+      delete it.y;
+      cacheId(it);
+      autoAdd(it);
+      // anchor: tap position, or the object's position the AI reported
+      let a = pts?.[i]?.a;
+      if (!a && g.w && typeof d.x === 'number')
+        a = {
+          x: (g.r.left + (g.r.width - g.w * g.s) / 2 + d.x * g.w * g.s) / innerWidth,
+          y: (g.r.top + (g.r.height - g.h * g.s) / 2 + d.y * g.h * g.s) / innerHeight,
+        };
+      return { d: it, a: a || { x: 0.5, y: 0.3 + 0.1 * i } };
+    });
+    clearMarks();
+    if (!pts) tags = [];
+    addTags(list);
+    if (mode === 'video') sayAll(list.map((t) => [t.d.word, lang]));
+    status(list.length > 1 ? list.length + ' objects identified' : 'Object identified');
   } catch (e) {
-    clearTag();
+    clearMarks();
     status('Recognition unavailable: ' + e.message + ' · Tap search for manual lookup.');
   } finally {
     busy = false;
@@ -512,32 +724,30 @@ function openPanel(k) {
       b.setAttribute('aria-label', names[i]);
       if (l === lang) b.classList.add('active');
       b.onclick = async () => {
-        let old = current;
+        const olds = tags.length ? tags : current ? [{ d: current, a: { ...anchor } }] : [];
         lang = l;
         localStorage.yapsiLang = l;
         history = loadChat(l);
         flag();
         $('panel').hidden = true;
-        if (old) {
-          let match = lex.find((r) => r[0].toLowerCase() === (old.english || '').toLowerCase()),
-            hit = cachedId(old.english, l);
-          if (hit) {
-            current = hit;
-            showTag();
-          } else if (match) {
-            current = localLesson(match);
-            showTag();
-          } else {
-            clearTag();
-            try {
-              let d = await api({ action: 'identify', object: old.english });
-              current = { ...d, lang: l };
-              cacheId(current, l);
-              showTag();
-            } catch (e) {
-              status(e.message);
-            }
+        if (olds.length) {
+          const out = [];
+          for (const t of olds) {
+            const en = t.d.english,
+              match = rowFor(en),
+              hit = cachedId(en, l);
+            let d = hit || (match ? localLesson(match) : null);
+            if (!d)
+              try {
+                d = { ...(await api({ action: 'identify', object: en })), lang: l, native_lang: native };
+                cacheId(d, l);
+              } catch (e) {
+                status(e.message);
+              }
+            if (d) out.push({ d, a: t.a });
           }
+          tags = [];
+          addTags(out);
         } else status(names[i]);
       };
       grid.append(b);

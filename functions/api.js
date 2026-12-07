@@ -85,17 +85,40 @@ async function passCookie(env) {
 }
 
 // ---------- prompts ----------
+const MARKS = (d) =>
+  d.marked
+    ? `The user marked what they mean on the image with yellow numbered marks: a small circle = that spot; a traced outline = exactly the region inside it. Name precisely what is marked at that scale: if an outline surrounds only PART of an object (e.g. a car door, a shoe lace, a cup handle), name that part, not the whole object; if it surrounds the whole object, name the whole object. Ignore the marks themselves. `
+    : '';
 function buildPrompt(d) {
   const lang = clip(d.language || 'Spanish', 80);
   const native = clip(d.native || 'English', 80);
   const level = clip(d.level || 'Beginner', 30);
 
   if (d.action === 'identify') {
+    const multi = d.all === true || (Array.isArray(d.points) && d.points.length > 1);
+    if (multi) {
+      const pts = (d.points || []).slice(0, 6).map((p) => ({ x: +p.x || 0, y: +p.y || 0, ...(Array.isArray(p.box) ? { box: p.box.slice(0, 4).map(Number), traced: true } : {}) }));
+      return {
+        system: 'You are a precise, friendly language teacher. Reply with ONE JSON object only, no markdown.',
+        text:
+          `Target language: ${lang}. Learner's own language: ${native}. ` +
+          (d.all
+            ? `Find up to 6 distinct, clearly visible everyday objects in the image (most prominent first). `
+            : MARKS(d) + `Identify what is marked by EACH numbered mark, in number order (normalized centers/boxes, origin top-left): ${JSON.stringify(pts)}. `) +
+          `Never invent objects you cannot see. For each object return: word (${lang}, with article if appropriate), ` +
+          `english (lowercase English name, used as an ID), native_word (name in ${native}), pronunciation (easy respelling for a ${native} speaker), ` +
+          `sentence (short natural ${lang} sentence using it), translation (sentence in ${native}), note (one short tip in ${native}), ` +
+          `x and y (normalized center of the object, 0-1). Return {"items": [ ... ]} in the same order${d.all ? '' : ' as the points'}.`,
+        image: d.image,
+        valid: (o) => Array.isArray(o.items) && o.items.length > 0 && o.items.every((i) => i && typeof i.word === 'string'),
+      };
+    }
     return {
       system: 'You are a precise, friendly language teacher. Reply with ONE JSON object only, no markdown.',
       text:
         `Target language: ${lang}. Learner's own language: ${native}. ` +
-        `Identify the object at normalized coordinates x,y (origin top-left) in the image, or teach the supplied object. ` +
+        MARKS(d) +
+        `Identify the object (or part) at the selection below (normalized, origin top-left; a box means a traced region), or teach the supplied object. ` +
         `If unclear say so in "note"; never invent. Return JSON keys: word (${lang}, include article if appropriate), ` +
         `english (the object's name in English, lowercase, used as an ID), pronunciation (easy respelling for a ${native} speaker), ` +
         `sentence (short natural everyday ${lang} sentence using the word), translation (that sentence in ${native}), ` +
