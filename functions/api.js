@@ -164,6 +164,17 @@ function buildPrompt(d) {
       key: 'feedback',
     };
   }
+  if (d.action === 'conjunctions') {
+    return {
+      system: 'You are a friendly language teacher. Reply with ONE JSON object only, no markdown.',
+      text:
+        `Level: ${level}. Write 5 short everyday ${lang} sentences that join two ideas with a conjunction ` +
+        `(use and, but, because, so, or — one each — in natural ${lang}). Split each as a = first part, c = the joining word exactly as written, b = second part ` +
+        `(so that a + c + b reads as the full sentence). Add concept (and|but|because|so|or) and translation (full sentence in ${native}). ` +
+        `Return {"items":[{"a":string,"c":string,"b":string,"concept":string,"translation":string}]}.`,
+      valid: (o) => Array.isArray(o.items) && o.items.length > 0 && o.items.every((i) => i && typeof i.c === 'string' && typeof i.a === 'string'),
+    };
+  }
   if (d.action === 'placement') {
     return {
       system: 'You write fair language placement tests. Reply with ONE JSON object only, no markdown.',

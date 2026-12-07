@@ -2,6 +2,14 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.4: foundations, from letters to joined sentences
+The Learn tab is now a 5-stage path, and each stage is tappable:
+1. **Letters & sounds**: alphabet (with each language's special letters and sound hints), hiragana/katakana, hangul jamo, 20 starter Chinese characters (pinyin + meaning) and the 28 Arabic letters. Each comes with an example word shown as a Native ⇄ Learning pair. **Trace** any letter with your finger; tracing is scored for coverage and accuracy.
+2. **Words**: spell study-plan words from letter tiles (Japanese spells the kana reading, then shows the kanji). Korean builds syllable blocks (ㄱ+ㅏ=가), Chinese puts characters together (火+车=火车), and Arabic shows letter shapes by position.
+3. **Sentences**: tile-built sentences (from 4.2).
+4. **Joining sentences**: and / but / because / so / or, paired native ⇄ learning (pero ⇄ でも), with practice and AI-made extra exercises.
+5. **Conversations** with the coach.
+
 ## New in 4.3: point, circle, or scan everything
 - **Tap** a spot or **circle/trace** around something. A circle names exactly what's inside it: the whole car, or just the car door.
 - **Multi-select**: mix up to 6 taps and circles (numbered). They're identified together in one AI call, and each gets its own tag.

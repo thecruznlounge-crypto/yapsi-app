@@ -1009,9 +1009,13 @@ function pill(label, fn, active) {
   b.onclick = fn;
   return b;
 }
-function bar(label, n, of, locked) {
+function bar(label, n, of, locked, open) {
   const a = node('div', '');
-  a.className = 'stage' + (locked ? ' locked' : '');
+  a.className = 'stage' + (locked ? ' locked' : '') + (open && !locked ? ' go' : '');
+  if (open && !locked) {
+    a.onclick = open;
+    a.setAttribute('role', 'button');
+  }
   const pct = of ? Math.round((100 * Math.min(n, of)) / of) : 0;
   a.append(node('div', label), node('small', locked || n + ' / ' + of));
   const b = node('i', '');
@@ -1107,10 +1111,19 @@ function learn(c) {
   );
   if (st.n) head.append(node('small', '🔥 ' + st.n + '-day streak'));
   c.append(head);
+  const lettersN = Object.keys(load('yapsiLetters_' + lang, {})).length,
+    lettersT = script().length,
+    spelledN = Object.keys(load('yapsiSpelled_' + lang, {})).length,
+    conj = load('yapsiConj_' + lang, {}),
+    conjN = CONCEPTS.filter((k) => (conj[k] || 0) >= 2).length,
+    lvl = localStorage['yapsiLevel_' + lang] || localStorage.yapsiLevel || 'Beginner',
+    joinOpen = p.sentences >= 2 || lvl !== 'Beginner' || conjN > 0;
   c.append(
-    bar('1 · Words — everyday items', p.words, Math.max(p.total, 5)),
-    bar('2 · Sentences — put words to work', p.sentences, Math.max(p.sentOpen, 3), p.sentOpen ? '' : 'Learn your first word to unlock'),
-    bar('3 · Conversations — talk with Yapsi', p.convos, Math.max(p.convos, 5), p.convoOpen ? '' : 'Build 3 sentences to unlock'),
+    bar('1 · Letters & sounds — read and trace', lettersN, lettersT, '', () => letters()),
+    bar('2 · Words — spell & remember everyday items', p.words + spelledN, Math.max(p.total, 5) + Math.max(spelledN, 5), '', () => letters('combine')),
+    bar('3 · Sentences — put words together', p.sentences, Math.max(p.sentOpen, 3), p.sentOpen ? '' : 'Learn your first word to unlock', () => due && dictionary(c, 'review')),
+    bar('4 · Joining sentences — and, but, because…', conjN, 5, joinOpen ? '' : 'Build 2 sentences to unlock', () => joining()),
+    bar('5 · Conversations — talk with Yapsi', p.convos, Math.max(p.convos, 5), p.convoOpen ? '' : 'Build 3 sentences to unlock', startConversation),
   );
   const go = node('div', '');
   go.className = 'row';
