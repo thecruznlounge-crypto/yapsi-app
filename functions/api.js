@@ -1,19 +1,32 @@
-// Yapsi AI endpoint for Cloudflare Pages Functions → served at /api
-// Set ONE secret in Cloudflare Pages → Settings → Variables and Secrets:
-//   ANTHROPIC_API_KEY (preferred)  or  OPENAI_API_KEY
-// Optional: YAPSI_MODEL to override the default model.
+// Yapsi AI endpoint — runs at /api on Cloudflare (Worker via worker.js, or Pages Functions).
+//
+// Secrets / variables (Cloudflare → your project → Settings → Variables and Secrets):
+//   ANTHROPIC_API_KEY  (preferred)  or  OPENAI_API_KEY        — required
+//   YAPSI_MODEL                                                 — optional model override
+//   TURNSTILE_SITEKEY + TURNSTILE_SECRET                        — optional bot check (recommended)
+//   ALLOWED_ORIGINS    comma list, e.g. "https://yapsi.app"     — optional, defaults below
+// Bindings (wrangler.jsonc): RL rate limiter (per IP / minute); optional KV "USAGE" for a daily cap.
 
-const json = (obj, status = 200) =>
+const DEFAULT_ORIGINS = [
+  'https://yapsi.app',
+  'https://www.yapsi.app',
+  'https://yapsi-app.mypwastore.workers.dev',
+  'http://localhost:8765',
+];
+const DAILY_CAP = 150; // AI calls per IP per day (only enforced when a USAGE KV namespace is bound)
+
+const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra },
   });
-const fail = (m, s = 400) => json({ error: m }, s);
+const fail = (m, s = 400, extra) => json({ error: m }, s, extra);
 const clip = (v, n) => String(v ?? '').slice(0, n);
+const IMG = /^data:image\/(jpeg|png|webp);base64,/;
 
-// Light per-isolate throttle (12 calls / minute / IP). Add real auth + quotas before a big public launch.
+// ---------- abuse protection ----------
 const hits = new Map();
-function throttled(ip) {
+function memThrottle(ip) {
   const now = Date.now();
   const list = (hits.get(ip) || []).filter((t) => t > now - 60000);
   if (list.length >= 12) return true;
@@ -22,41 +35,93 @@ function throttled(ip) {
   if (hits.size > 5000) hits.clear();
   return false;
 }
+async function throttled(env, ip) {
+  if (env.RL?.limit) {
+    try {
+      const { success } = await env.RL.limit({ key: ip });
+      if (!success) return true;
+    } catch (e) {}
+  }
+  return memThrottle(ip);
+}
+async function overDailyCap(env, ip) {
+  if (!env.USAGE) return false;
+  const key = 'u:' + new Date().toISOString().slice(0, 10) + ':' + ip;
+  const n = Number((await env.USAGE.get(key)) || 0);
+  if (n >= DAILY_CAP) return true;
+  await env.USAGE.put(key, String(n + 1), { expirationTtl: 90000 });
+  return false;
+}
+function originOk(request, env) {
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  const allowed = env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()) : DEFAULT_ORIGINS;
+  return allowed.includes(origin) || origin === new URL(request.url).origin;
+}
 
-const IMG = /^data:image\/(jpeg|png|webp);base64,/;
+// Signed "verified human" cookie so Turnstile runs once per 12h, not on every call.
+const enc = new TextEncoder();
+async function hmac(secret, data) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(data));
+  return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]);
+}
+async function passOk(request, env) {
+  const m = (request.headers.get('cookie') || '').match(/yapsi_pass=(\d+)\.([\w-]+)/);
+  if (!m || Number(m[1]) < Date.now()) return false;
+  return (await hmac(env.TURNSTILE_SECRET, m[1])) === m[2];
+}
+async function verifyTurnstile(env, token, ip) {
+  const body = new FormData();
+  body.append('secret', env.TURNSTILE_SECRET);
+  body.append('response', token);
+  if (ip) body.append('remoteip', ip);
+  const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
+  return (await r.json().catch(() => ({}))).success === true;
+}
+async function passCookie(env) {
+  const exp = String(Date.now() + 12 * 3600e3);
+  return `yapsi_pass=${exp}.${await hmac(env.TURNSTILE_SECRET, exp)}; Path=/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict`;
+}
 
+// ---------- prompts ----------
 function buildPrompt(d) {
   const lang = clip(d.language || 'Spanish', 80);
+  const native = clip(d.native || 'English', 80);
   const level = clip(d.level || 'Beginner', 30);
-  const action = d.action;
 
-  if (action === 'identify') {
+  if (d.action === 'identify') {
     return {
       system: 'You are a precise, friendly language teacher. Reply with ONE JSON object only, no markdown.',
       text:
-        `Target language: ${lang}. Identify the object at normalized coordinates x,y (origin top-left) in the image, or teach the supplied English object. ` +
-        `If unclear say so in "note"; never invent. Return JSON keys: word (include article if appropriate), english, pronunciation, sentence, translation (English), note (short English grammar tip). ` +
+        `Target language: ${lang}. Learner's own language: ${native}. ` +
+        `Identify the object at normalized coordinates x,y (origin top-left) in the image, or teach the supplied object. ` +
+        `If unclear say so in "note"; never invent. Return JSON keys: word (${lang}, include article if appropriate), ` +
+        `english (the object's name in English, lowercase, used as an ID), pronunciation (easy respelling for a ${native} speaker), ` +
+        `sentence (short natural everyday ${lang} sentence using the word), translation (that sentence in ${native}), ` +
+        `note (one short grammar/usage tip written in ${native}). ` +
         `Selection: ${JSON.stringify(d.point ?? null)} Object: ${clip(d.object, 200)}`,
       image: d.image,
       key: 'word',
     };
   }
 
-  if (action === 'chat') {
+  if (d.action === 'chat') {
     const correct = d.correct !== false;
     return {
       system:
-        `You are Yapsi, a warm, encouraging ${lang} conversation tutor. Learner level: ${level}. ` +
-        `Keep replies short and natural (1-3 sentences in ${lang}), then a brief English gloss in parentheses. ` +
+        `You are Yapsi, a warm, encouraging ${lang} conversation tutor. The learner's own language is ${native}. Level: ${level}. ` +
+        `Keep replies short and natural (1-3 sentences in ${lang}), then a brief ${native} gloss in parentheses. ` +
         `Saved words you may reuse: ${clip(JSON.stringify(d.words || []), 1500)}. ` +
         (correct
           ? `LISTEN CAREFULLY to the learner's latest message (it may be a speech transcript, so ignore missing punctuation/capitals). ` +
-            `If it contains a real mistake in grammar, word choice, gender/agreement, conjugation, or is in English when ${lang} was expected, ` +
-            `set "correction" to {"said": what they said, "better": the natural corrected ${lang} sentence, "why": one short friendly English explanation}. ` +
+            `If it contains a real mistake in grammar, word choice, gender/agreement, conjugation, or is in ${native} when ${lang} was expected, ` +
+            `set "correction" to {"said": what they said, "better": the natural corrected ${lang} sentence, "why": one short friendly explanation in ${native}}. ` +
             `If it is fine, set "correction" to null. Never nitpick acceptable variants. `
           : `Do not correct the learner; set "correction" to null. `) +
         `Reply with ONE JSON object only: {"reply": string, "correction": object|null}.`,
-      history: (Array.isArray(d.history) ? d.history : []).slice(-10)
+      history: (Array.isArray(d.history) ? d.history : [])
+        .slice(-10)
         .filter((h) => h && (h.role === 'user' || h.role === 'assistant'))
         .map((h) => ({ role: h.role, content: clip(h.content, 2000) })),
       text: clip(d.message, 2000),
@@ -65,19 +130,21 @@ function buildPrompt(d) {
     };
   }
 
-  if (action === 'check') {
+  if (d.action === 'check') {
     return {
       system: 'You are a supportive pronunciation coach. Reply with ONE JSON object only, no markdown.',
       text:
-        `Target language: ${lang}. The learner tried to say: "${clip(d.target, 300)}". ` +
-        `Speech recognition heard: "${clip(d.heard, 300)}". Speech recognition is imperfect, so judge leniently on punctuation/accents in the transcript. ` +
-        `Return JSON: {"ok": boolean (true if close enough), "feedback": short encouraging English sentence, "tip": one concrete pronunciation tip for the sounds they likely missed (English, may include a simple phonetic respelling) or empty string}.`,
+        `Target language: ${lang}. The learner speaks ${native}. They tried to say: "${clip(d.target, 300)}". ` +
+        `Speech recognition heard: "${clip(d.heard, 300)}". Speech recognition is imperfect, so judge leniently on punctuation/accents. ` +
+        `Return JSON: {"ok": boolean (true if close enough), "feedback": short encouraging sentence in ${native}, ` +
+        `"tip": one concrete pronunciation tip in ${native} (may include a simple respelling) or empty string}.`,
       key: 'feedback',
     };
   }
   return null;
 }
 
+// ---------- providers ----------
 async function callAnthropic(env, p) {
   const content = [];
   if (p.image && IMG.test(p.image)) {
@@ -86,7 +153,6 @@ async function callAnthropic(env, p) {
   }
   content.push({ type: 'text', text: p.text || '…' });
   const messages = [...(p.history || []), { role: 'user', content }];
-  // Anthropic requires the first message to be from the user
   while (messages.length && messages[0].role !== 'user') messages.shift();
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -97,7 +163,6 @@ async function callAnthropic(env, p) {
   const j = await r.json();
   return (j.content || []).map((c) => c.text || '').join('');
 }
-
 async function callOpenAI(env, p) {
   const content = [{ type: 'text', text: p.text || '…' }];
   if (p.image && IMG.test(p.image)) content.push({ type: 'image_url', image_url: { url: p.image } });
@@ -111,32 +176,57 @@ async function callOpenAI(env, p) {
   const j = await r.json();
   return j.choices?.[0]?.message?.content || '';
 }
-
 function parse(text) {
-  try { return JSON.parse(text); } catch {}
+  try {
+    return JSON.parse(text);
+  } catch {}
   const m = text.match(/\{[\s\S]*\}/);
-  if (m) try { return JSON.parse(m[0]); } catch {}
+  if (m)
+    try {
+      return JSON.parse(m[0]);
+    } catch {}
   return null;
 }
 
+// ---------- handler ----------
 export async function onRequestPost({ request, env }) {
-  if (Number(request.headers.get('content-length') || 0) > 5_000_000) return fail('Image too large', 413);
+  if (!originOk(request, env)) return fail('Forbidden', 403);
+  if (Number(request.headers.get('content-length') || 0) > 3_000_000) return fail('Image too large', 413);
   if (!env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY) return fail('AI server is not configured', 503);
+  const ip = request.headers.get('cf-connecting-ip') || 'anon';
+
+  // Optional Turnstile bot check
+  let setCookie;
+  if (env.TURNSTILE_SECRET && env.TURNSTILE_SITEKEY && !(await passOk(request, env))) {
+    const token = request.headers.get('x-turnstile');
+    if (!token || !(await verifyTurnstile(env, token, ip)))
+      return json({ error: 'Verification required', sitekey: env.TURNSTILE_SITEKEY }, 401);
+    setCookie = await passCookie(env);
+  }
+
   let d;
-  try { d = await request.json(); } catch { return fail('Invalid request'); }
+  try {
+    d = await request.json();
+  } catch {
+    return fail('Invalid request');
+  }
   if (!d || typeof d !== 'object') return fail('Invalid request');
   if (d.image && !IMG.test(d.image)) return fail('Invalid image');
   const p = buildPrompt(d);
   if (!p) return fail('Unknown action');
-  if (throttled(request.headers.get('cf-connecting-ip') || 'anon')) return fail('Please wait before another request', 429);
+  if (await throttled(env, ip)) return fail('Slow down a little — try again in a minute', 429);
+  if (await overDailyCap(env, ip)) return fail('Daily AI limit reached — offline words still work. Back tomorrow!', 429);
+
+  const extra = setCookie ? { 'Set-Cookie': setCookie } : {};
   try {
     const raw = env.ANTHROPIC_API_KEY ? await callAnthropic(env, p) : await callOpenAI(env, p);
     const out = parse(raw);
-    if (!out || typeof out[p.key] !== 'string') return fail('Invalid AI response', 502);
-    if (d.action === 'chat' && out.correction && (typeof out.correction !== 'object' || !out.correction.better)) out.correction = null;
-    return json(out);
+    if (!out || typeof out[p.key] !== 'string') return fail('Invalid AI response', 502, extra);
+    if (d.action === 'chat' && out.correction && (typeof out.correction !== 'object' || !out.correction.better))
+      out.correction = null;
+    return json(out, 200, extra);
   } catch (e) {
-    return fail('AI provider unavailable; check server configuration', 502);
+    return fail('AI provider unavailable; check server configuration', 502, extra);
   }
 }
 

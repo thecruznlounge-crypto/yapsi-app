@@ -5,3 +5,5 @@ wrangler.jsonc
 functions
 api.php
 README.md
+.well-known
+screens.py
