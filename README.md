@@ -1,6 +1,12 @@
-# Yapsi 4.1: See it. Say it. · https://yapsi.app
+# Yapsi 4.2: See it. Say it. · https://yapsi.app
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
+
+## New in 4.2: learning path
+- **Native ⇄ Learning pairs everywhere**: tag, lesson, cards and lists show e.g. *Native (Español): el perro* next to *Learning (日本語): 犬 · いぬ · inu*. Offline readings cover Japanese (kana + romaji), Mandarin (pinyin) and Arabic, and Korean is romanized automatically.
+- **Auto study plan**: anything you scan or search joins your plan (Settings → Add to my study plan). Each language starts you with 5 everyday items.
+- **Words → Sentences → Conversations**: once a word is learned, its sentence unlocks and you build it from shuffled tiles. Three sentences unlock guided AI conversations with your learned words.
+- **Test my level**: word quiz, sentence builds and AI grammar questions set your level for each language and place you on the path.
 
 ## What's in 4.1
 - **Locked-down AI**: `/api` only answers requests from yapsi.app, is rate-limited per IP (20/min), and can require a Cloudflare Turnstile check plus an optional daily cap.

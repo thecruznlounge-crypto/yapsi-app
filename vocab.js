@@ -79,3 +79,33 @@ function sentence(i, row) {
   }
   return w;
 }
+
+// Language names in their own language (shown in Native / Learning pairs).
+const endo = ['English', 'Español', 'Español', 'Français', 'Português', 'Italiano', 'Deutsch', '日本語', '한국어', '中文', 'العربية', 'Kreyòl'];
+
+// Readings for non-Latin scripts (offline words). Korean is romanized automatically.
+const READ = {
+  'ja-JP': `apple|りんご|ringo,cup|カップ|kappu,book|ほん|hon,chair|いす|isu,water|みず|mizu,table|テーブル|tēburu,phone|でんわ|denwa,car|くるま|kuruma,door|ドア|doa,window|まど|mado,banana|バナナ|banana,bottle|ボトル|botoru,shoe|くつ|kutsu,bag|かばん|kaban,key|かぎ|kagi,dog|いぬ|inu,cat|ねこ|neko,bed|ベッド|beddo,computer|パソコン|pasokon,spoon|スプーン|supūn,fork|フォーク|fōku,plate|さら|sara,bread|パン|pan,coffee|コーヒー|kōhī,tree|き|ki,bicycle|じてんしゃ|jitensha,clock|とけい|tokei,umbrella|かさ|kasa,flower|はな|hana,bus|バス|basu`,
+  'zh-CN': `apple|píngguǒ,cup|bēizi,book|shū,chair|yǐzi,water|shuǐ,table|zhuōzi,phone|diànhuà,car|qìchē,door|mén,window|chuānghu,banana|xiāngjiāo,bottle|píngzi,shoe|xié,bag|bāo,key|yàoshi,dog|gǒu,cat|māo,bed|chuáng,computer|diànnǎo,spoon|sháozi,fork|chāzi,plate|pánzi,bread|miànbāo,coffee|kāfēi,tree|shù,bicycle|zìxíngchē,clock|shízhōng,umbrella|yǔsǎn,flower|huā,bus|gōngjiāochē`,
+  'ar-SA': `apple|tuffāḥa,cup|kūb,book|kitāb,chair|kursī,water|māʾ,table|ṭāwila,phone|hātif,car|sayyāra,door|bāb,window|nāfidha,banana|mawza,bottle|zujāja,shoe|ḥidhāʾ,bag|ḥaqība,key|miftāḥ,dog|kalb,cat|qiṭṭ,bed|sarīr,computer|ḥāsūb,spoon|milʿaqa,fork|shawka,plate|ṭabaq,bread|khubz,coffee|qahwa,tree|shajara,bicycle|darrāja,clock|sāʿa,umbrella|miẓalla,flower|zahra,bus|ḥāfila`,
+};
+for (const k in READ)
+  READ[k] = Object.fromEntries(READ[k].split(',').map((x) => { const p = x.split('|'); return [p[0], p.slice(1).join(' · ')]; }));
+
+function koRoman(w) {
+  const I = ['g','kk','n','d','tt','r','m','b','pp','s','ss','','j','jj','ch','k','t','p','h'];
+  const V = ['a','ae','ya','yae','eo','e','yeo','ye','o','wa','wae','oe','yo','u','wo','we','wi','yu','eu','ui','i'];
+  const F = ['','k','k','k','n','n','n','t','l','k','m','l','l','l','p','l','m','p','p','t','t','ng','t','t','k','t','p','t'];
+  return [...w].map((ch) => {
+    const c = ch.charCodeAt(0) - 0xac00;
+    if (c < 0 || c > 11171) return ch;
+    return I[Math.floor(c / 588)] + V[Math.floor((c % 588) / 28)] + F[c % 28];
+  }).join('');
+}
+// Reading shown next to a learning word: kana · romaji, pinyin, transliteration…
+function reading(l, english, word) {
+  if (l === 'ko-KR') return koRoman(word || '');
+  const r = READ[l]?.[(english || '').toLowerCase()];
+  if (!r) return '';
+  return l === 'ja-JP' && r.startsWith(word + ' · ') ? r.slice(word.length + 3) : r;
+}

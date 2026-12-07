@@ -1,5 +1,5 @@
 // Yapsi service worker — cache-first for instant launch, refreshed in the background.
-const CACHE = 'yapsi-v4-2';
+const CACHE = 'yapsi-v4-3';
 const CORE = [
   './', './index.html', './app.js', './vocab.js', './manifest.json', './privacy.html',
   './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png',

@@ -99,7 +99,7 @@ function buildPrompt(d) {
         `If unclear say so in "note"; never invent. Return JSON keys: word (${lang}, include article if appropriate), ` +
         `english (the object's name in English, lowercase, used as an ID), pronunciation (easy respelling for a ${native} speaker), ` +
         `sentence (short natural everyday ${lang} sentence using the word), translation (that sentence in ${native}), ` +
-        `note (one short grammar/usage tip written in ${native}). ` +
+        `native_word (the object's name in ${native}, with article if natural), note (one short grammar/usage tip written in ${native}). ` +
         `Selection: ${JSON.stringify(d.point ?? null)} Object: ${clip(d.object, 200)}`,
       image: d.image,
       key: 'word',
@@ -139,6 +139,20 @@ function buildPrompt(d) {
         `Return JSON: {"ok": boolean (true if close enough), "feedback": short encouraging sentence in ${native}, ` +
         `"tip": one concrete pronunciation tip in ${native} (may include a simple respelling) or empty string}.`,
       key: 'feedback',
+    };
+  }
+  if (d.action === 'placement') {
+    return {
+      system: 'You write fair language placement tests. Reply with ONE JSON object only, no markdown.',
+      text:
+        `Write 4 multiple-choice questions testing ${lang} for a ${native} speaker, getting harder: ` +
+        `1 beginner-intermediate (common verb conjugation), 1 intermediate (past tense or agreement in context), ` +
+        `1 upper-intermediate (natural phrasing / idiom), 1 advanced (reading a short ${lang} sentence and choosing its meaning). ` +
+        `Write instructions in ${native}; put the tested material in ${lang}. Exactly 4 short options each, one clearly correct. ` +
+        `Return {"questions":[{"q": string, "options": [4 strings], "answer": index 0-3}]}.`,
+      valid: (o) =>
+        Array.isArray(o.questions) &&
+        o.questions.every((q) => typeof q.q === 'string' && Array.isArray(q.options) && q.options.length === 4 && q.answer >= 0 && q.answer < 4),
     };
   }
   return null;
@@ -221,7 +235,7 @@ export async function onRequestPost({ request, env }) {
   try {
     const raw = env.ANTHROPIC_API_KEY ? await callAnthropic(env, p) : await callOpenAI(env, p);
     const out = parse(raw);
-    if (!out || typeof out[p.key] !== 'string') return fail('Invalid AI response', 502, extra);
+    if (!out || (p.valid ? !p.valid(out) : typeof out[p.key] !== 'string')) return fail('Invalid AI response', 502, extra);
     if (d.action === 'chat' && out.correction && (typeof out.correction !== 'object' || !out.correction.better))
       out.correction = null;
     return json(out, 200, extra);

@@ -125,12 +125,16 @@ function clearTag() {
 function showTag() {
   if (!current) return;
   $('panel').hidden = true;
-  $('tagword').textContent = flags[codes.indexOf(current.lang)] + ' ' + current.word;
+  const tw = $('tagword'),
+    rd = readOf(current),
+    nw = nativeWord(current);
+  tw.replaceChildren(document.createTextNode(flags[codes.indexOf(current.lang)] + ' ' + current.word + (rd ? ' · ' + rd : '')));
+  if (nw) tw.append(node('small', flags[codes.indexOf(native)] + ' ' + nw));
   $('tag').hidden = false;
   let t = $('tag'),
     x = anchor.x * innerWidth,
     y = anchor.y * innerHeight;
-  t.style.left = Math.max(8, Math.min(innerWidth - t.offsetWidth - 8, x + 24)) + 'px';
+  t.style.left = Math.max(8, Math.min(innerWidth - t.offsetWidth - (innerWidth < 700 ? 92 : 8), x + 24)) + 'px';
   t.style.top = Math.max(76, Math.min(innerHeight - t.offsetHeight - 80, y - t.offsetHeight - 12)) + 'px';
 }
 window.addEventListener('resize', () => {
@@ -322,7 +326,7 @@ async function api(d) {
   let body = JSON.stringify({
       language: langName(),
       native: langName(native),
-      level: localStorage.yapsiLevel || 'Beginner',
+      level: localStorage['yapsiLevel_' + lang] || localStorage.yapsiLevel || 'Beginner',
       correct: localStorage.yapsiCorrect !== 'off',
       ...d,
     }),
@@ -394,6 +398,8 @@ function localLesson(row) {
     sentence: sentence(i, row),
     translation: n === i ? '' : sentence(n, row),
     lang,
+    offline: true,
+    native_lang: native,
     note: 'Offline vocabulary',
   };
 }
@@ -407,9 +413,10 @@ async function identify(p) {
   status('Yapsi is looking…');
   try {
     let d = await api({ action: 'identify', image, point: p });
-    current = { ...d, lang };
+    current = { ...d, lang, native_lang: native };
     cacheId(current);
     showTag();
+    autoAdd(current);
     if (mode === 'video') say(d.word + '. ' + d.sentence);
     status('Object identified');
   } catch (e) {
@@ -427,16 +434,12 @@ function panel(title) {
 }
 function lesson() {
   let d = current,
-    c = panel(d.english || 'Object');
-  let w = node('div', d.word);
-  w.className = 'word';
-  c.append(
-    w,
-    node('p', d.pronunciation || ''),
-    node('p', d.sentence || ''),
-    node('p', d.translation || ''),
-    node('p', d.note || ''),
-  );
+    c = panel('Lesson');
+  const ns = nativeSentence(d);
+  c.append(pairBox(d), node('p', d.sentence || ''));
+  if (ns) c.append(node('small', flags[codes.indexOf(native)] + ' ' + ns));
+  c.append(node('p', d.note && d.note !== 'Offline vocabulary' ? d.note : ''));
+  autoAdd(d);
   let r = node('div', '');
   r.className = 'row';
   r.append(
@@ -444,10 +447,7 @@ function lesson() {
     button('video', 'Hear sentence', () => say(d.sentence, d.lang)),
     button('mic', 'Repeat word — Yapsi will check you', () => practice(d, fb)),
     button('save', 'Save vocabulary', () => {
-      if (!saved.some((x) => x.word === d.word && x.lang === d.lang))
-        saved.unshift({ ...d, box: 0, due: Date.now() });
-      store('yapsiWords', saved);
-      status('Saved — it’s in your daily review');
+      if (!addToStudy(d)) status('Already in your study plan');
     }),
     button('chat', 'Practice with Yapsi', () => {
       openPanel('chat');
@@ -544,7 +544,7 @@ function openPanel(k) {
     });
     c.append(grid);
   }
-  if (k === 'dictionary') return dictionary(c, 'words');
+  if (k === 'dictionary') return dictionary(c, 'learn');
   if (k === 'lookup') {
     let input = node('input', '');
     input.placeholder = 'Search in any language';
@@ -555,19 +555,20 @@ function openPanel(k) {
       let q = input.value.toLowerCase();
       let data =
         k === 'lookup'
-          ? lex.filter((r) => r.some((t) => t.toLowerCase().includes(q))).map(localLesson)
+          ? lex.filter((r) => r.some((t) => t.toLowerCase().includes(q)) || reading(lang, r[0], r[codes.indexOf(lang)]).toLowerCase().includes(q)).map(localLesson)
           : saved.filter((r) => (r.word + ' ' + r.english).toLowerCase().includes(q));
       data.forEach((d) => {
         let a = node('div', '');
         a.className = 'entry';
-        let t = node('div', d.word + ' · ' + d.english);
+        let t = node('div', '');
+        t.append(node('small', nativeWord(d)), node('p', d.word + (readOf(d) ? '  ·  ' + readOf(d) : '')));
         a.append(
           t,
           button('sound', 'Listen', () => say(d.word, d.lang)),
           button('book', 'Open lesson', () => {
             current = d;
             anchor = { x: 0.5, y: 0.5 };
-            showTag();
+            lesson();
           }),
         );
         list.append(a);
@@ -629,10 +630,17 @@ function openPanel(k) {
     s.onchange = () => (localStorage.yapsiSpeed = s.value);
     let lv = node('select', '');
     ['Beginner', 'Intermediate', 'Advanced'].forEach((x) => lv.add(new Option(x, x)));
-    lv.value = localStorage.yapsiLevel || 'Beginner';
+    lv.value = localStorage['yapsiLevel_' + lang] || localStorage.yapsiLevel || 'Beginner';
     lv.onchange = () => {
-      localStorage.yapsiLevel = lv.value;
+      localStorage.yapsiLevel = localStorage['yapsiLevel_' + lang] = lv.value;
     };
+    let aa = node('select', '');
+    [
+      ['on', 'On — everything I scan or search'],
+      ['off', 'Off — only words I save'],
+    ].forEach((x) => aa.add(new Option(x[1], x[0])));
+    aa.value = localStorage.yapsiAutoAdd || 'on';
+    aa.onchange = () => (localStorage.yapsiAutoAdd = aa.value);
     let co = node('select', '');
     [
       ['on', 'On — correct my mistakes'],
@@ -649,8 +657,11 @@ function openPanel(k) {
       nv,
       node('p', 'Speech speed'),
       s,
-      node('p', 'My level'),
+      node('p', 'My level in ' + langName()),
       lv,
+      pill('🧪 Test my level', levelTest),
+      node('p', 'Add to my study plan'),
+      aa,
       node('p', 'AI corrections'),
       co,
       node('p', 'Install app'),
@@ -676,13 +687,83 @@ function openPanel(k) {
     );
   }
 }
-// ---------- My dictionary: Words · Mistakes · Review ----------
-const BOXES = [0, 1, 3, 7, 14, 30]; // days until next review per Leitner box
+// ---------- Native ⇄ Learning pairs ----------
+const rowFor = (english) => lex.find((r) => r[0].toLowerCase() === (english || '').toLowerCase());
+function nativeWord(d) {
+  if (!d || d.lang === native) return '';
+  const r = rowFor(d.english);
+  if (r) return r[codes.indexOf(native)];
+  if (d.native_word && (d.native_lang || native) === native) return d.native_word;
+  return d.english || '';
+}
+function nativeSentence(d) {
+  const r = rowFor(d.english),
+    n = codes.indexOf(native);
+  if (d.lang === native) return '';
+  if (r && d.offline) return sentence(n, r);
+  return (d.native_lang || native) === native ? d.translation || '' : '';
+}
+const readOf = (d) => d.pronunciation || reading(d.lang, d.english, d.word);
+function pairBox(d, hideTarget) {
+  const box = node('div', '');
+  box.className = 'pair';
+  const n = node('div', ''),
+    t = node('div', '');
+  n.className = 'pn';
+  t.className = 'pt';
+  const nw = nativeWord(d);
+  n.append(node('small', flags[codes.indexOf(native)] + ' Native (' + endo[codes.indexOf(native)] + ')'), node('b', nw || '—'));
+  const w = node('b', hideTarget ? '?' : d.word);
+  w.className = 'word';
+  t.append(node('small', flags[codes.indexOf(d.lang)] + ' Learning (' + endo[codes.indexOf(d.lang)] + ')'), w);
+  const rd = readOf(d);
+  if (rd && !hideTarget) t.append(node('span', rd));
+  if (d.lang !== native) box.append(n);
+  box.append(t);
+  return box;
+}
+
+// ---------- Study plan: words → sentences → conversations ----------
+const BOXES = [0, 1, 3, 7, 14, 30]; // days until next review (Leitner)
+const LEARNED = 2; // word box at which it's "known" and its sentence unlocks
+const mine = () => saved.filter((w) => w.lang === lang);
+function addToStudy(d, quiet) {
+  if (!d?.word || !d.lang) return false;
+  if (saved.some((x) => x.word === d.word && x.lang === d.lang)) return false;
+  saved.unshift({ ...d, native_lang: d.native_lang || native, box: 0, due: Date.now(), sbox: -1, added: today() });
+  store('yapsiWords', saved);
+  if (!quiet) status('➕ Added to your study plan');
+  return true;
+}
+const autoAdd = (d) => localStorage.yapsiAutoAdd !== 'off' && addToStudy(d);
+function addEveryday(n = 5) {
+  let added = 0;
+  for (const r of lex) {
+    if (added >= n) break;
+    if (addToStudy(localLesson(r), true)) added++;
+  }
+  status(added ? '➕ ' + added + ' everyday items added' : 'You’ve added all the everyday starter items 🎉');
+  return added;
+}
+function progress() {
+  const w = mine();
+  const convos = load('yapsiConvos', {})[lang] || 0;
+  return {
+    total: w.length,
+    words: w.filter((x) => x.box >= LEARNED).length,
+    sentOpen: w.filter((x) => x.sbox >= 0).length,
+    sentences: w.filter((x) => x.sbox >= LEARNED).length,
+    convos,
+    convoOpen: w.filter((x) => x.sbox >= 1).length >= 3 || load('yapsiUnlock', {})[lang] >= 3,
+  };
+}
 function dueCards() {
-  const now = Date.now();
+  const now = Date.now(),
+    w = mine();
   return [
-    ...saved.filter((w) => (w.due ?? 0) <= now).map((w) => ({ kind: 'word', item: w })),
-    ...mistakes.filter((m) => (m.due ?? 0) <= now).map((m) => ({ kind: 'fix', item: m })),
+    ...mistakes.filter((m) => m.lang === lang && (m.due ?? 0) <= now).map((m) => ({ kind: 'fix', item: m })),
+    ...w.filter((x) => x.sbox >= 0 && (x.sdue ?? 0) <= now && (x.sentence || '').trim()).map((x) => ({ kind: 'sentence', item: x })),
+    ...w.filter((x) => (x.due ?? 0) <= now).map((x) => ({ kind: 'word', item: x })),
   ];
 }
 function streak() {
@@ -696,8 +777,18 @@ function bumpStreak() {
 }
 function grade(card, ok) {
   const it = card.item;
-  it.box = ok ? Math.min((it.box || 0) + 1, BOXES.length - 1) : 0;
-  it.due = Date.now() + (ok ? BOXES[it.box] * DAY : 10 * 60e3);
+  if (card.kind === 'sentence') {
+    it.sbox = ok ? Math.min(it.sbox + 1, BOXES.length - 1) : 0;
+    it.sdue = Date.now() + (ok ? BOXES[it.sbox] * DAY : 10 * 60e3);
+  } else {
+    it.box = ok ? Math.min((it.box || 0) + 1, BOXES.length - 1) : 0;
+    it.due = Date.now() + (ok ? BOXES[it.box] * DAY : 10 * 60e3);
+    if (card.kind === 'word' && it.box >= LEARNED && !(it.sbox >= 0) && (it.sentence || '').trim()) {
+      it.sbox = 0;
+      it.sdue = Date.now();
+      status('🔓 Sentence unlocked for ' + it.word);
+    }
+  }
   store('yapsiWords', saved);
   store('yapsiMistakes', mistakes);
   bumpStreak();
@@ -708,38 +799,57 @@ function pill(label, fn, active) {
   b.onclick = fn;
   return b;
 }
-function dictionary(c, tab) {
+function bar(label, n, of, locked) {
+  const a = node('div', '');
+  a.className = 'stage' + (locked ? ' locked' : '');
+  const pct = of ? Math.round((100 * Math.min(n, of)) / of) : 0;
+  a.append(node('div', label), node('small', locked || n + ' / ' + of));
+  const b = node('i', '');
+  b.style.setProperty('--p', (locked ? 0 : pct) + '%');
+  a.append(b);
+  return a;
+}
+
+// ---------- My dictionary: Learn · Words · Mistakes ----------
+function dictionary(c, tab = 'learn') {
+  if (tab === 'learn' && mine().length < 5 && !localStorage['yapsiStarter_' + lang]) {
+    addEveryday(5 - mine().length);
+    localStorage['yapsiStarter_' + lang] = 1;
+  }
   c.replaceChildren(node('h2', 'My dictionary'));
-  const due = dueCards().length,
-    st = streak();
+  const due = dueCards().length;
   const tabs = node('div', '');
   tabs.className = 'row';
   tabs.append(
-    pill('Words ' + saved.length, () => dictionary(c, 'words'), tab === 'words'),
-    pill('Mistakes ' + mistakes.length, () => dictionary(c, 'mistakes'), tab === 'mistakes'),
-    pill('Review' + (due ? ' · ' + due : ''), () => dictionary(c, 'review'), tab === 'review'),
+    pill('Learn' + (due ? ' · ' + due : ''), () => dictionary(c, 'learn'), tab === 'learn'),
+    pill('Words ' + mine().length, () => dictionary(c, 'words'), tab === 'words'),
+    pill('Mistakes ' + mistakes.filter((m) => m.lang === lang).length, () => dictionary(c, 'mistakes'), tab === 'mistakes'),
   );
   c.append(tabs);
-  if (st.n) c.append(node('p', '🔥 ' + st.n + '-day streak'));
+  if (tab === 'learn') return learn(c);
+  if (tab === 'review') return review(c);
   if (tab === 'words') {
     let input = node('input', ''),
       list = node('div', '');
-    input.placeholder = 'Search in any language';
+    input.placeholder = 'Search your words';
     c.append(input, list);
     const render = () => {
       list.replaceChildren();
       const q = input.value.toLowerCase();
-      const data = saved.filter((r) => (r.word + ' ' + r.english).toLowerCase().includes(q));
+      const data = mine().filter((r) => (r.word + ' ' + r.english + ' ' + nativeWord(r)).toLowerCase().includes(q));
       data.forEach((d) => {
         let a = node('div', '');
         a.className = 'entry';
+        const t = node('div', '');
+        t.append(node('small', nativeWord(d) + (d.box >= LEARNED ? ' · ✓ learned' : '') + (d.sbox >= LEARNED ? ' · ✓ sentence' : '')));
+        t.append(node('p', d.word + (readOf(d) ? '  ·  ' + readOf(d) : '')));
         a.append(
-          node('div', flags[codes.indexOf(d.lang)] + ' ' + d.word + ' · ' + d.english),
+          t,
           button('sound', 'Listen', () => say(d.word, d.lang)),
           button('book', 'Open lesson', () => {
             current = d;
             anchor = { x: 0.5, y: 0.5 };
-            showTag();
+            lesson();
           }),
           button('close', 'Remove word', () => {
             saved.splice(saved.indexOf(d), 1);
@@ -749,18 +859,19 @@ function dictionary(c, tab) {
         );
         list.append(a);
       });
-      if (!data.length) list.append(node('p', saved.length ? 'No matching words' : 'Tap 🔖 on any lesson to save words here.'));
+      if (!data.length) list.append(node('p', mine().length ? 'No matching words' : 'Point your camera at something or search a word — it joins your study plan automatically.'));
     };
     input.oninput = render;
     render();
   }
   if (tab === 'mistakes') {
-    if (!mistakes.length) c.append(node('p', 'Corrections from your conversations with Yapsi will collect here.'));
-    mistakes.forEach((m) => {
+    const list = mistakes.filter((m) => m.lang === lang);
+    if (!list.length) c.append(node('p', 'Corrections from your conversations with Yapsi will collect here.'));
+    list.forEach((m) => {
       let a = node('div', '');
       a.className = 'entry';
       let t = node('div', '');
-      t.append(node('small', flags[codes.indexOf(m.lang)] + ' You said: ' + m.said), node('p', '✎ ' + m.better));
+      t.append(node('small', 'You said: ' + m.said), node('p', '✎ ' + m.better));
       if (m.why) t.append(node('small', m.why));
       a.append(
         t,
@@ -774,7 +885,108 @@ function dictionary(c, tab) {
       c.append(a);
     });
   }
-  if (tab === 'review') review(c);
+}
+function learn(c) {
+  const p = progress(),
+    st = streak(),
+    due = dueCards().length;
+  const head = node('div', '');
+  head.className = 'row';
+  head.append(
+    node('small', '🎓 ' + (localStorage['yapsiLevel_' + lang] || localStorage.yapsiLevel || 'Beginner') + ' · ' + langName()),
+  );
+  if (st.n) head.append(node('small', '🔥 ' + st.n + '-day streak'));
+  c.append(head);
+  c.append(
+    bar('1 · Words — everyday items', p.words, Math.max(p.total, 5)),
+    bar('2 · Sentences — put words to work', p.sentences, Math.max(p.sentOpen, 3), p.sentOpen ? '' : 'Learn your first word to unlock'),
+    bar('3 · Conversations — talk with Yapsi', p.convos, Math.max(p.convos, 5), p.convoOpen ? '' : 'Build 3 sentences to unlock'),
+  );
+  const go = node('div', '');
+  go.className = 'row';
+  go.append(
+    pill(due ? '▶ Start today’s practice · ' + due : '✓ All caught up today', () => due && dictionary(c, 'review'), !!due),
+    pill('➕ 5 everyday items', () => {
+      addEveryday(5);
+      dictionary(c, 'learn');
+    }),
+  );
+  if (p.convoOpen) go.append(pill('💬 Start a conversation', startConversation));
+  go.append(pill('🧪 Test my level', levelTest));
+  c.append(go);
+}
+function startConversation() {
+  const words = mine()
+    .filter((x) => x.box >= LEARNED)
+    .slice(0, 6)
+    .map((x) => x.word);
+  const all = load('yapsiConvos', {});
+  all[lang] = (all[lang] || 0) + 1;
+  store('yapsiConvos', all);
+  openPanel('chat');
+  $('message').value =
+    'Let’s have a short everyday conversation at my level' +
+    (words.length ? ' using these words: ' + words.join(', ') : '') +
+    '. Ask me one simple question at a time and correct my mistakes.';
+  chat();
+}
+function tiles(text, l) {
+  const noSpace = /^(ja|zh)/.test(l);
+  let parts;
+  if (noSpace && window.Intl?.Segmenter) {
+    parts = [];
+    for (const s of new Intl.Segmenter(l, { granularity: 'word' }).segment(text)) {
+      if ((!s.isWordLike || /^(ます|ました|ません|です|でした|ている|ています)/.test(s.segment)) && parts.length)
+        parts[parts.length - 1] += s.segment;
+      else parts.push(s.segment);
+    }
+  } else parts = text.split(/\s+/);
+  return parts.filter((x) => x.trim());
+}
+function shuffle(src) {
+  let a = [...src];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  if (a.length > 1 && a.every((x, i) => x === src[i])) a.push(a.shift());
+  return a;
+}
+function sentenceBuilder(target, l, onDone) {
+  const wrap = node('div', ''),
+    built = node('div', ''),
+    pool = node('div', '');
+  built.className = 'built';
+  pool.className = 'tiles';
+  const parts = tiles(target, l),
+    sep = /^(ja|zh)/.test(l) ? '' : ' ';
+  let picked = [];
+  const draw = () => {
+    built.textContent = picked.map((i) => parts[i]).join(sep) || 'Tap the words in order';
+    pool.replaceChildren();
+    shuffled.forEach((i) => {
+      const b = node('button', parts[i]);
+      b.className = 'tile';
+      b.disabled = picked.includes(i);
+      b.onclick = () => {
+        picked.push(i);
+        draw();
+        if (picked.length === parts.length) {
+          const ok = norm(picked.map((k) => parts[k]).join(sep)) === norm(parts.join(sep));
+          onDone(ok);
+        }
+      };
+      pool.append(b);
+    });
+  };
+  const shuffled = shuffle(parts.map((_, i) => i));
+  built.onclick = () => {
+    picked.pop();
+    draw();
+  };
+  wrap.append(built, pool);
+  draw();
+  return wrap;
 }
 function review(c) {
   const cards = dueCards();
@@ -782,50 +994,184 @@ function review(c) {
   box.className = 'fb';
   c.append(box);
   if (!cards.length) {
-    box.textContent = saved.length || mistakes.length
-      ? '✓ All caught up! Come back tomorrow to keep your streak.'
-      : 'Save words or chat with Yapsi — your review cards will appear here.';
+    box.textContent = '✓ All caught up! Come back tomorrow to keep your streak.';
+    c.append(pill('← Back to my path', () => dictionary(c, 'learn')));
     return;
   }
   const card = cards[0],
     it = card.item,
-    word = card.kind === 'word';
-  const answer = word ? it.word : it.better,
     l = it.lang;
-  box.append(
-    node('small', (word ? 'How do you say this in ' : 'Fix this — ') + langName(l) + (word ? '?' : '')),
-    node('p', word ? it.english + (it.translation ? ' — “' + it.translation + '”' : '') : it.said),
-  );
-  const reveal = node('div', '');
-  reveal.hidden = true;
-  const ans = node('div', answer);
-  ans.className = 'word';
-  const fb = node('div', '');
-  fb.className = 'fb';
-  fb.hidden = true;
-  const r = node('div', '');
-  r.className = 'row';
-  r.append(
-    button('sound', 'Hear answer', () => say(answer, l)),
-    button('mic', 'Say it — Yapsi will check you', () => practice({ word: answer, lang: l }, fb)),
-    pill('Again', () => {
-      grade(card, false);
-      dictionary(c, 'review');
-    }),
-    pill('Got it ✓', () => {
-      grade(card, true);
-      dictionary(c, 'review');
-    }),
-  );
-  reveal.append(ans, r, fb);
-  if (!word && it.why) reveal.insertBefore(node('p', it.why), r);
-  const show = pill('Show answer', () => {
-    reveal.hidden = false;
-    show.remove();
-    say(answer, l);
+  const next = (ok) => {
+    grade(card, ok);
+    dictionary(c, 'review');
+  };
+  const grades = () => {
+    const r = node('div', '');
+    r.className = 'row';
+    r.append(pill('Again', () => next(false)), pill('Got it ✓', () => next(true)));
+    return r;
+  };
+  if (card.kind === 'word') {
+    box.append(node('small', '1 · Word — how do you say it?'), pairBox(it, true));
+    const reveal = node('div', '');
+    reveal.hidden = true;
+    const fb = node('div', '');
+    fb.className = 'fb';
+    fb.hidden = true;
+    const r = node('div', '');
+    r.className = 'row';
+    r.append(
+      button('sound', 'Hear answer', () => say(it.word, l)),
+      button('mic', 'Say it — Yapsi will check you', () => practice(it, fb)),
+    );
+    reveal.append(r, fb, grades());
+    const show = pill('Show answer', () => {
+      box.replaceChild(pairBox(it), box.querySelector('.pair'));
+      reveal.hidden = false;
+      show.remove();
+      say(it.word, l);
+    });
+    box.append(show, reveal);
+  } else if (card.kind === 'sentence') {
+    const ns = nativeSentence(it);
+    box.append(node('small', '2 · Sentence — build it in ' + endo[codes.indexOf(l)]));
+    if (ns) box.append(node('p', flags[codes.indexOf(native)] + ' ' + ns));
+    box.append(node('small', 'Uses: ' + it.word + (nativeWord(it) ? ' (' + nativeWord(it) + ')' : '')));
+    const result = node('div', '');
+    box.append(
+      sentenceBuilder(it.sentence, l, (ok) => {
+        result.replaceChildren(node('p', (ok ? '✓ Perfect! ' : '✎ Correct order: ') + it.sentence));
+        result.append(button('sound', 'Hear sentence', () => say(it.sentence, l)));
+        say(it.sentence, l);
+        const r = node('div', '');
+        r.className = 'row';
+        r.append(pill(ok ? 'Next ✓' : 'Next', () => next(ok)));
+        result.append(r);
+      }),
+      result,
+    );
+  } else {
+    box.append(node('small', 'Fix this — ' + langName(l)), node('p', it.said));
+    const reveal = node('div', '');
+    reveal.hidden = true;
+    const ans = node('div', it.better);
+    ans.className = 'word';
+    reveal.append(ans);
+    if (it.why) reveal.append(node('p', it.why));
+    reveal.append(grades());
+    const show = pill('Show answer', () => {
+      reveal.hidden = false;
+      show.remove();
+      say(it.better, l);
+    });
+    box.append(show, reveal);
+  }
+  c.append(node('small', cards.length + ' card' + (cards.length > 1 ? 's' : '') + ' left today'));
+}
+
+// ---------- Level test: words → sentences → advanced (AI) ----------
+async function levelTest() {
+  const c = panel('Test my level · ' + langName());
+  const li = codes.indexOf(lang),
+    ni = codes.indexOf(native === lang ? 'en-US' : native);
+  const pool = shuffle(lex.map((_, i) => i));
+  const qs = [];
+  // Part 1: 4 word questions (learning → native, multiple choice)
+  pool.slice(0, 4).forEach((k) => {
+    const opts = shuffle([k, ...shuffle(pool.filter((x) => x !== k)).slice(0, 3)]);
+    qs.push({ part: 1, q: lex[k][li], read: reading(lang, lex[k][0], lex[k][li]), options: opts.map((o) => lex[o][ni]), answer: opts.indexOf(k), english: lex[k][0] });
   });
-  box.append(show, reveal);
-  c.append(node('small', cards.length + ' card' + (cards.length > 1 ? 's' : '') + ' due'));
+  // Part 2: 3 sentence builds
+  pool.slice(4, 7).forEach((k) => qs.push({ part: 2, build: sentence(li, lex[k]), prompt: lang === native ? '' : sentence(ni, lex[k]), english: lex[k][0] }));
+  // Part 3: AI questions (grammar / meaning), when online
+  c.append(node('p', 'Preparing your test…'));
+  try {
+    const r = await api({ action: 'placement' });
+    (r.questions || []).slice(0, 4).forEach((q) => qs.push({ part: 3, q: q.q, options: q.options, answer: q.answer }));
+  } catch (e) {}
+  const score = { 1: 0, 2: 0, 3: 0 },
+    count = { 1: 0, 2: 0, 3: 0 };
+  qs.forEach((q) => count[q.part]++);
+  let i = 0;
+  const ask = () => {
+    c.replaceChildren(node('h2', 'Test my level · ' + (i + 1) + '/' + qs.length));
+    if (i >= qs.length) return finish();
+    const q = qs[i];
+    const label = ['', 'Words', 'Sentences', 'Grammar & meaning'][q.part];
+    c.append(node('small', 'Part ' + q.part + ' · ' + label));
+    const nextQ = (ok) => {
+      if (ok) score[q.part]++;
+      i++;
+      setTimeout(ask, 700);
+    };
+    if (q.build) {
+      if (q.prompt) c.append(node('p', flags[ni] + ' ' + q.prompt));
+      c.append(sentenceBuilder(q.build, lang, (ok) => {
+        c.append(node('p', ok ? '✓' : '✎ ' + q.build));
+        nextQ(ok);
+      }));
+    } else {
+      const w = node('div', q.q);
+      w.className = q.part === 1 ? 'word' : '';
+      c.append(w);
+      if (q.read) c.append(node('small', q.read));
+      if (q.part === 1) c.append(button('sound', 'Hear it', () => say(q.q, lang)));
+      q.options.forEach((o, k) => {
+        const b = pill(o, () => {
+          [...c.querySelectorAll('.opt')].forEach((x) => (x.disabled = true));
+          b.classList.add(k === q.answer ? 'right' : 'wrong');
+          c.querySelectorAll('.opt')[q.answer].classList.add('right');
+          nextQ(k === q.answer);
+        });
+        b.classList.add('opt');
+        c.append(b);
+      });
+    }
+  };
+  const finish = () => {
+    const p1 = score[1] / (count[1] || 1),
+      p2 = score[2] / (count[2] || 1),
+      p3 = count[3] ? score[3] / count[3] : 0;
+    let level = 'Beginner',
+      stage = 1;
+    if (p1 >= 0.75 && p2 >= 0.66) {
+      level = 'Intermediate';
+      stage = 2;
+      if (count[3] && p3 >= 0.75) {
+        level = 'Advanced';
+        stage = 3;
+      }
+    }
+    localStorage['yapsiLevel_' + lang] = level;
+    localStorage.yapsiLevel = level;
+    const un = load('yapsiUnlock', {});
+    un[lang] = stage;
+    store('yapsiUnlock', un);
+    // Place them on the path: tested words count as known; skip ahead when they test higher.
+    qs.filter((q) => q.english).forEach((q) => {
+      const r = rowFor(q.english);
+      addToStudy(localLesson(r), true);
+    });
+    if (stage >= 2)
+      mine().forEach((w) => {
+        if (w.box < LEARNED) {
+          w.box = LEARNED;
+          w.due = Date.now() + BOXES[LEARNED] * DAY;
+        }
+        if (!(w.sbox >= 0) && w.sentence) {
+          w.sbox = 0;
+          w.sdue = Date.now();
+        }
+      });
+    store('yapsiWords', saved);
+    c.replaceChildren(node('h2', 'Your level: ' + level));
+    c.append(
+      node('p', 'Words ' + score[1] + '/' + count[1] + ' · Sentences ' + score[2] + '/' + count[2] + (count[3] ? ' · Grammar ' + score[3] + '/' + count[3] : '')),
+      node('p', ['', 'Start with everyday words — you’ll unlock sentences as you go.', 'You’re ready for sentences. Words you know are marked learned.', 'Jump straight into conversations — Yapsi will push you.'][stage]),
+      pill('Go to my path →', () => openPanel('dictionary')),
+    );
+  };
+  ask();
 }
 function bubble(t, m) {
   let log = $('chatlog');
@@ -1061,7 +1407,7 @@ showInstall(ios);
 setTimeout(() => {
   const n = dueCards().length;
   if (n && $('status').hidden) {
-    status('📚 ' + n + ' review card' + (n > 1 ? 's' : '') + ' due — open My dictionary');
+    status('📚 ' + n + ' card' + (n > 1 ? 's' : '') + ' in today’s practice — open My dictionary');
     setTimeout(() => status(''), 5000);
   }
 }, 1500);
