@@ -93,6 +93,7 @@ function buildPrompt(d) {
   const lang = clip(d.language || 'Spanish', 80);
   const native = clip(d.native || 'English', 80);
   const level = clip(d.level || 'Beginner', 30);
+  const KID = d.kid ? ' The learner may be a child: keep everything simple, playful, warm and age-appropriate; never mature topics.' : '';
 
   if (d.action === 'identify') {
     const multi = d.all === true || (Array.isArray(d.points) && d.points.length > 1);
@@ -108,7 +109,7 @@ function buildPrompt(d) {
           `Never invent objects you cannot see. For each object return: word (${lang}, with article if appropriate), ` +
           `english (lowercase English name, used as an ID), native_word (name in ${native}), pronunciation (easy respelling for a ${native} speaker), ` +
           `sentence (short natural ${lang} sentence using it), translation (sentence in ${native}), note (one short tip in ${native}), ` +
-          `x and y (normalized center of the object, 0-1). Return {"items": [ ... ]} in the same order${d.all ? '' : ' as the points'}.`,
+          `category (one of: kitchen, home, outside, food, clothes, animal, nature, other), x and y (normalized center of the object, 0-1). Return {"items": [ ... ]} in the same order${d.all ? '' : ' as the points'}.`,
         image: d.image,
         valid: (o) => Array.isArray(o.items) && o.items.length > 0 && o.items.every((i) => i && typeof i.word === 'string'),
       };
@@ -122,7 +123,7 @@ function buildPrompt(d) {
         `If unclear say so in "note"; never invent. Return JSON keys: word (${lang}, include article if appropriate), ` +
         `english (the object's name in English, lowercase, used as an ID), pronunciation (easy respelling for a ${native} speaker), ` +
         `sentence (short natural everyday ${lang} sentence using the word), translation (that sentence in ${native}), ` +
-        `native_word (the object's name in ${native}, with article if natural), note (one short grammar/usage tip written in ${native}). ` +
+        `native_word (the object's name in ${native}, with article if natural), category (one of: kitchen, home, outside, food, clothes, animal, nature, other), note (one short grammar/usage tip written in ${native}). ` +
         `Selection: ${JSON.stringify(d.point ?? null)} Object: ${clip(d.object, 200)}`,
       image: d.image,
       key: 'word',
@@ -133,7 +134,7 @@ function buildPrompt(d) {
     const correct = d.correct !== false;
     return {
       system:
-        `You are Yapsi, a warm, encouraging ${lang} conversation tutor. The learner's own language is ${native}. Level: ${level}. ` +
+        `You are Yapsi, a warm, encouraging ${lang} conversation tutor. The learner's own language is ${native}. Level: ${level}.${KID} ` +
         `Keep replies short and natural (1-3 sentences in ${lang}), then a brief ${native} gloss in parentheses. ` +
         `Saved words you may reuse: ${clip(JSON.stringify(d.words || []), 1500)}. ` +
         (correct
@@ -162,6 +163,38 @@ function buildPrompt(d) {
         `Return JSON: {"ok": boolean (true if close enough), "feedback": short encouraging sentence in ${native}, ` +
         `"tip": one concrete pronunciation tip in ${native} (may include a simple respelling) or empty string}.`,
       key: 'feedback',
+    };
+  }
+  if (d.action === 'story') {
+    const words = (Array.isArray(d.words) ? d.words : []).slice(0, 6).map((w) => clip(w, 40));
+    return {
+      system: 'You write short, fun graded-reader stories for language learners. Reply with ONE JSON object only, no markdown.' + KID,
+      text:
+        `Write a short, funny, warm story in ${lang} for a ${level} learner, starring these objects as characters or props: ${words.join(', ') || 'everyday objects'}. ` +
+        `6 to 8 short lines, simple grammar for the level, use each object word at least once. ` +
+        `Return {"title": string (${lang}), "lines": [{"t": line in ${lang}, "tr": translation in ${native}}]}.`,
+      valid: (o) => typeof o.title === 'string' && Array.isArray(o.lines) && o.lines.length > 0,
+    };
+  }
+  if (d.action === 'culture') {
+    return {
+      system: 'You share accurate, friendly cultural notes for language learners. Reply with ONE JSON object only, no markdown.' + KID,
+      text:
+        `Learning ${lang}. Word: "${clip(d.word, 80)}" (${clip(d.english, 80)}). Give one short, true, interesting cultural note about this thing ` +
+        `where ${lang} is spoken (customs, etiquette, everyday life), written in ${native}, plus one useful related phrase in ${lang} with its ${native} meaning. ` +
+        `Avoid stereotypes. Return {"fact": string, "phrase": string, "meaning": string}.`,
+      key: 'fact',
+    };
+  }
+  if (d.action === 'grade') {
+    return {
+      system: 'You are a kind, honest language coach grading a role-play. Reply with ONE JSON object only, no markdown.' + KID,
+      text:
+        `Scene: ${clip(d.scene, 120)}. Target language ${lang}, learner level ${level}. Transcript (learner = user): ` +
+        `${clip(JSON.stringify((Array.isArray(d.history) ? d.history : []).slice(-16)), 6000)}. ` +
+        `Grade how well the learner handled the scene. Return {"score": 1-5 integer, "good": one encouraging sentence in ${native}, ` +
+        `"improve": one specific tip in ${native}, "phrases": [up to 3 useful ${lang} phrases for this scene]}.`,
+      valid: (o) => Number.isFinite(+o.score) && typeof o.good === 'string',
     };
   }
   if (d.action === 'conjunctions') {

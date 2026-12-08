@@ -65,6 +65,7 @@ function markLetter(g) {
   d[g] = 1;
   store('yapsiLetters_' + lang, d);
   bumpStreak();
+  award(10, 'letters');
 }
 
 // ---------- 1 · Letters & sounds ----------
@@ -375,6 +376,7 @@ function spell(c, pick) {
             else addToStudy(t.d, true);
             store('yapsiWords', saved);
             bumpStreak();
+            award(10, 'spelled');
           }
           say(t.d.word, lang);
         }
@@ -551,6 +553,7 @@ function joinQuiz(items) {
           d[q.k] = (d[q.k] || 0) + 1;
           store('yapsiConj_' + lang, d);
           bumpStreak();
+          award(10, 'joins', true);
         }
         say(joinS(lang, q.s), lang);
         i++;

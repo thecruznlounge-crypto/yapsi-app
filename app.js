@@ -78,8 +78,11 @@ if (!codes.includes(native)) native = 'en-US';
 {
   const params = new URLSearchParams(location.search),
     q = params.get('lang'),
-    o = params.get('open');
+    o = params.get('open'),
+    duel = params.get('duel');
+  if (duel) localStorage.yapsiDuelIn = duel.slice(0, 600);
   if (['chat', 'dictionary'].includes(o)) addEventListener('load', () => openPanel(o));
+  if (o === 'play') addEventListener('load', () => openPanel('dictionary', 'play'));
   if (codes.includes(q)) {
     lang = q;
     localStorage.yapsiLang = q;
@@ -98,6 +101,7 @@ function loadChat(l = lang) {
   return load('yapsiChat_' + l, []);
 }
 function saveChat() {
+  if (typeof rp !== 'undefined' && rp) return;
   store('yapsiChat_' + lang, history.slice(-40));
 }
 history = loadChat();
@@ -181,14 +185,15 @@ function renderTags() {
   });
   // group actions when several items are tagged
   let bar = $('tagbar');
-  if (tags.length > 1) {
+  if (tags.length >= 1 && (tags.length > 1 || tags.some((t) => t.img))) {
     if (!bar) {
       bar = node('div', '');
       bar.id = 'tagbar';
       $('stage').append(bar);
     }
     bar.replaceChildren(
-      pill('💬 Use these ' + tags.length + ' together', useTogether),
+      ...(tags.length > 1 ? [pill('💬 Use these ' + tags.length + ' together', useTogether)] : []),
+      ...(tags.some((t) => t.img) ? [pill('📍 Save place', savePlace)] : []),
       pill('Clear', clearTag),
     );
   } else bar?.remove();
@@ -513,6 +518,7 @@ async function api(d) {
       native: langName(native),
       level: localStorage['yapsiLevel_' + lang] || localStorage.yapsiLevel || 'Beginner',
       correct: localStorage.yapsiCorrect !== 'off',
+      kid: localStorage.yapsiKid === 'on',
       ...d,
     }),
     r,
@@ -596,6 +602,7 @@ const region = (p) => ({ x: +p.x.toFixed(3), y: +p.y.toFixed(3), ...(p.box ? { b
 async function identifyMany(pts) {
   $('panel').hidden = true;
   if (busy) return;
+  const shot = captureShot();
   const image = frame(pts || []);
   if (!image) return;
   busy = true;
@@ -624,11 +631,13 @@ async function identifyMany(pts) {
           x: (g.r.left + (g.r.width - g.w * g.s) / 2 + d.x * g.w * g.s) / innerWidth,
           y: (g.r.top + (g.r.height - g.h * g.s) / 2 + d.y * g.h * g.s) / innerHeight,
         };
-      return { d: it, a: a || { x: 0.5, y: 0.3 + 0.1 * i } };
+      const img = pts?.[i] ? { x: pts[i].x, y: pts[i].y, ...(pts[i].box ? { box: pts[i].box } : {}) } : typeof d.x === 'number' ? { x: d.x, y: d.y } : null;
+      return { d: it, a: a || { x: 0.5, y: 0.3 + 0.1 * i }, img, shot: shot?.id };
     });
     clearMarks();
     if (!pts) tags = [];
     addTags(list);
+    onScanned(list, shot, pts);
     if (mode === 'video') sayAll(list.map((t) => [t.d.word, lang]));
     status(list.length > 1 ? list.length + ' objects identified' : 'Object identified');
   } catch (e) {
@@ -649,6 +658,7 @@ function lesson() {
     c = panel('Lesson');
   const ns = nativeSentence(d);
   c.append(pairBox(d), node('p', d.sentence || ''));
+  setTimeout(() => c.isConnected && navigator.onLine && c.append(cultureBtn(d)), 0);
   if (ns) c.append(node('small', flags[codes.indexOf(native)] + ' ' + ns));
   c.append(node('p', d.note && d.note !== 'Offline vocabulary' ? d.note : ''));
   autoAdd(d);
@@ -704,7 +714,7 @@ function lesson() {
     c.append(cross);
   }
 }
-function openPanel(k) {
+function openPanel(k, tab) {
   let c = panel(
     {
       languages: 'Learning language',
@@ -754,7 +764,7 @@ function openPanel(k) {
     });
     c.append(grid);
   }
-  if (k === 'dictionary') return dictionary(c, 'learn');
+  if (k === 'dictionary') return dictionary(c, tab || 'learn');
   if (k === 'lookup') {
     let input = node('input', '');
     input.placeholder = 'Search in any language';
@@ -792,6 +802,7 @@ function openPanel(k) {
     let log = node('div', '');
     log.id = 'chatlog';
     c.append(log);
+    setTimeout(rpControls, 0);
     history.forEach((h) => {
       if (h.correction) fix(h.correction, false);
       bubble(h.content, h.role === 'user');
@@ -872,6 +883,14 @@ function openPanel(k) {
       pill('🧪 Test my level', levelTest),
       node('p', 'Add to my study plan'),
       aa,
+      node('p', 'Family mode'),
+      (() => {
+        const k = node('select', '');
+        [['off', 'Off'], ['on', 'On — kid-friendly coach & stories']].forEach((x) => k.add(new Option(x[1], x[0])));
+        k.value = localStorage.yapsiKid || 'off';
+        k.onchange = () => (localStorage.yapsiKid = k.value);
+        return k;
+      })(),
       node('p', 'Daily practice reminder'),
       reminderSelect(),
       pill('🔔 Send a test reminder', async () => {
@@ -985,12 +1004,24 @@ function dueCards() {
 }
 function streak() {
   const s = load('yapsiStreak', { last: '', n: 0 });
-  const yest = new Date(Date.now() - DAY).toLocaleDateString('en-CA');
-  return s.last === today() || s.last === yest ? s : { last: s.last, n: 0 };
+  const ago = (k) => new Date(Date.now() - k * DAY).toLocaleDateString('en-CA');
+  // a 🧊 streak freeze covers one missed day
+  if (s.last === today() || s.last === ago(1) || (s.last === ago(2) && Number(localStorage.yapsiFreeze || 0) > 0)) return s;
+  return { last: s.last, n: 0 };
 }
 function bumpStreak() {
   const s = streak();
-  if (s.last !== today()) store('yapsiStreak', { last: today(), n: s.n + 1 });
+  if (s.last === today()) return;
+  if (s.n && s.last === new Date(Date.now() - 2 * DAY).toLocaleDateString('en-CA')) {
+    localStorage.yapsiFreeze = Math.max(0, Number(localStorage.yapsiFreeze || 0) - 1);
+    window.toast?.('🧊 Streak freeze used — your streak is safe');
+  }
+  const n = s.n + 1;
+  store('yapsiStreak', { last: today(), n });
+  if (n % 7 === 0) {
+    localStorage.yapsiFreeze = Math.min(2, Number(localStorage.yapsiFreeze || 0) + 1);
+    window.toast?.('🧊 ' + n + '-day streak! You earned a streak freeze');
+  }
 }
 function grade(card, ok) {
   const it = card.item;
@@ -1010,6 +1041,8 @@ function grade(card, ok) {
   store('yapsiMistakes', mistakes);
   bumpStreak();
   snapshot();
+  if (ok) award(card.kind === 'sentence' ? 10 : 5, card.kind === 'sentence' ? 'sentences' : 'cards', true);
+  if (!dueCards().length) logDay('practiceDone');
 }
 function pill(label, fn, active) {
   const b = node('button', label);
@@ -1044,11 +1077,13 @@ function dictionary(c, tab = 'learn') {
   tabs.className = 'row';
   tabs.append(
     pill('Learn' + (due ? ' · ' + due : ''), () => dictionary(c, 'learn'), tab === 'learn'),
+    pill('🎮 Play', () => dictionary(c, 'play'), tab === 'play'),
     pill('Words ' + mine().length, () => dictionary(c, 'words'), tab === 'words'),
     pill('Mistakes ' + mistakes.filter((m) => m.lang === lang).length, () => dictionary(c, 'mistakes'), tab === 'mistakes'),
   );
   c.append(tabs);
   if (tab === 'learn') return learn(c);
+  if (tab === 'play') return playHub(c);
   if (tab === 'review') return review(c);
   if (tab === 'words') {
     let input = node('input', ''),
@@ -1153,6 +1188,7 @@ function startConversation() {
     .map((x) => x.word);
   const all = load('yapsiConvos', {});
   all[lang] = (all[lang] || 0) + 1;
+  award(10, 'convos', true);
   store('yapsiConvos', all);
   openPanel('chat');
   $('message').value =
@@ -1436,6 +1472,7 @@ async function chat(scene = false) {
     let c = d.correction?.better ? d.correction : null;
     history.push({ role: 'user', content: t }, { role: 'assistant', content: d.reply, ...(c ? { correction: c } : {}) });
     saveChat();
+    award(3, 'chat', true);
     if (c) fix(c);
     bubble(d.reply, false);
     status('');

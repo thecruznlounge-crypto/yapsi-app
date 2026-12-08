@@ -2,6 +2,19 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.6: 🎮 Play (My dictionary → Play)
+- **XP & levels**: everything earns XP. A 🧊 streak freeze is earned every 7 days (hold up to 2) and covers one missed day.
+- **Daily missions**: scavenger hunts like "find a 🌸", "something from the kitchen", "circle part of something", "trace 3 letters".
+- **Home Dex**: a collection album with Kitchen / Home / Out & about sets, real photo thumbnails of what you scanned, and ✨ rare finds.
+- **My places**: scan a room, tap 📍 Save place, and reopen it later with labels in whatever language you're learning.
+- **Games**: ⚡ Speed match, 🃏 Memory, 🔤 Spell sprint.
+- **⚔️ Duels**: play 10 words, then send a link. Your friend gets the same 10 words (no account needed).
+- **🎭 Role-play**: 8 scenes (Miami cafecito window, restaurant, new neighbor, hotel, directions, market, ride, airport). The AI plays the other person, then grades you 1–5★ with tips and phrases.
+- **📖 My story**: a short graded story starring the things you scanned. **🌏 Culture notes** appear on lessons.
+- **🎧 Hands-free**: an audio loop for the car or a walk. **🎙️ My voice**: record and compare your first and latest clips.
+- **🏅 Can-do badges** and a **📈 weekly recap** (with a Monday nudge).
+- **Family mode** (Settings): a kid-friendly coach and stories.
+
 ## New in 4.4: foundations, from letters to joined sentences
 The Learn tab is now a 5-stage path, and each stage is tappable:
 1. **Letters & sounds**: alphabet (with each language's special letters and sound hints), hiragana/katakana, hangul jamo, 20 starter Chinese characters (pinyin + meaning) and the 28 Arabic letters. Each comes with an example word shown as a Native ⇄ Learning pair. **Trace** any letter with your finger; tracing is scored for coverage and accuracy.
