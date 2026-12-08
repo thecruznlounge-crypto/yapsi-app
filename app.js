@@ -872,6 +872,13 @@ function openPanel(k) {
       pill('🧪 Test my level', levelTest),
       node('p', 'Add to my study plan'),
       aa,
+      node('p', 'Daily practice reminder'),
+      reminderSelect(),
+      pill('🔔 Send a test reminder', async () => {
+        if (window.Notification?.permission !== 'granted' && !(await enableReminders())) return;
+        await snapshot();
+        (await navigator.serviceWorker.ready).active?.postMessage('test-reminder');
+      }),
       node('p', 'AI corrections'),
       co,
       node('p', 'Install app'),
@@ -1002,6 +1009,7 @@ function grade(card, ok) {
   store('yapsiWords', saved);
   store('yapsiMistakes', mistakes);
   bumpStreak();
+  snapshot();
 }
 function pill(label, fn, active) {
   const b = node('button', label);
@@ -1637,3 +1645,88 @@ setTimeout(() => {
 window.addEventListener('pagehide', stop);
 if ('serviceWorker' in navigator)
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+
+
+// ---------- Reminders: work offline via the service worker ----------
+// The page saves a small snapshot (due cards, streak, reminder time) to Cache Storage;
+// the service worker reads it on a periodic background sync and shows the reminder — no network needed.
+async function snapshot() {
+  try {
+    const st = streak(),
+      due = dueCards().length;
+    const c = await caches.open('yapsi-state');
+    await c.put(
+      '/__state',
+      new Response(
+        JSON.stringify({
+          on: localStorage.yapsiRemind && localStorage.yapsiRemind !== 'off',
+          hour: Number(localStorage.yapsiRemind) || 19,
+          due,
+          streak: st.n,
+          practicedToday: st.last === today(),
+          lang: endo[codes.indexOf(lang)],
+          flag: flags[codes.indexOf(lang)],
+          last: (await (await c.match('/__state'))?.json().catch(() => ({})))?.last || '',
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+  } catch (e) {}
+}
+function reminderSelect() {
+  const sel = node('select', '');
+  [['off', 'Off'], ['8', 'Mornings (8 am)'], ['12', 'Midday (12 pm)'], ['19', 'Evenings (7 pm)'], ['21', 'Night (9 pm)']].forEach((x) =>
+    sel.add(new Option(x[1], x[0])),
+  );
+  sel.value = localStorage.yapsiRemind || 'off';
+  sel.onchange = async () => {
+    if (sel.value !== 'off') {
+      const ok = await enableReminders();
+      if (!ok) {
+        sel.value = 'off';
+        return;
+      }
+    }
+    localStorage.yapsiRemind = sel.value;
+    snapshot();
+    status(sel.value === 'off' ? 'Reminders off' : 'Reminder set ✓');
+  };
+  return sel;
+}
+async function enableReminders() {
+  if (!('Notification' in window) || !navigator.serviceWorker) {
+    status('Notifications aren’t supported in this browser');
+    return false;
+  }
+  if ((await Notification.requestPermission()) !== 'granted') {
+    status('Allow notifications for Yapsi in your browser settings');
+    return false;
+  }
+  const reg = await navigator.serviceWorker.ready;
+  try {
+    if ('periodicSync' in reg) await reg.periodicSync.register('yapsi-daily', { minInterval: 6 * 3600e3 });
+  } catch (e) {}
+  if (!('periodicSync' in reg) || !standalone())
+    status('Reminders run best when Yapsi is installed — tap Install');
+  reg.showNotification('Yapsi reminders are on', {
+    body: 'We’ll nudge you once a day — even when you’re offline.',
+    icon: 'icon-192.png',
+    badge: 'badge-96.png',
+    tag: 'yapsi-setup',
+  }).catch(() => {});
+  return true;
+}
+document.addEventListener('visibilitychange', () => document.hidden && snapshot());
+addEventListener('load', () => setTimeout(snapshot, 2000));
+// One-time "works offline" notice once the app is cached (only if notifications are already allowed).
+navigator.serviceWorker?.ready.then((reg) => {
+  if (window.Notification?.permission === 'granted' && !localStorage.yapsiOfflineReady) {
+    localStorage.yapsiOfflineReady = 1;
+    reg.showNotification('Yapsi is ready offline', {
+      body: 'Your words, letters, tracing and review all work without a connection.',
+      icon: 'icon-192.png',
+      badge: 'badge-96.png',
+      tag: 'yapsi-offline',
+    }).catch(() => {});
+  }
+});
