@@ -64,6 +64,7 @@ let lang = localStorage.yapsiLang || 'es-US',
   native = localStorage.yapsiNative || 'en-US',
   saved = load('yapsiWords', []),
   mistakes = load('yapsiMistakes', []),
+  routesSaved = load('yapsiRoutes', []),
   idCache = load('yapsiIds', {}),
   stream,
   mode = 'camera',
@@ -518,6 +519,7 @@ async function api(d) {
       native: langName(native),
       level: localStorage['yapsiLevel_' + lang] || localStorage.yapsiLevel || 'Beginner',
       correct: localStorage.yapsiCorrect !== 'off',
+      routes: localStorage.yapsiRoutesOn !== 'off',
       kid: localStorage.yapsiKid === 'on',
       ...d,
     }),
@@ -805,6 +807,7 @@ function openPanel(k, tab) {
     setTimeout(rpControls, 0);
     history.forEach((h) => {
       if (h.correction) fix(h.correction, false);
+      if (h.routes) showRoutes(h.routes, h.from);
       bubble(h.content, h.role === 'user');
     });
     let r = node('div', '');
@@ -869,6 +872,13 @@ function openPanel(k, tab) {
     ].forEach((x) => co.add(new Option(x[1], x[0])));
     co.value = localStorage.yapsiCorrect || 'on';
     co.onchange = () => (localStorage.yapsiCorrect = co.value);
+    let ro = node('select', '');
+    [
+      ['on', 'On — show how locals would say it'],
+      ['off', 'Off'],
+    ].forEach((x) => ro.add(new Option(x[1], x[0])));
+    ro.value = localStorage.yapsiRoutesOn || 'on';
+    ro.onchange = () => (localStorage.yapsiRoutesOn = ro.value);
     let nv = node('select', '');
     codes.forEach((l, i) => nv.add(new Option(flags[i] + ' ' + names[i], l)));
     nv.value = native;
@@ -900,6 +910,8 @@ function openPanel(k, tab) {
       }),
       node('p', 'AI corrections'),
       co,
+      node('p', 'Other ways to say it'),
+      ro,
       node('p', 'Install app'),
       button('download', 'Install Yapsi', install),
       node('p', 'Photos and spoken transcripts are sent to AI only when you request analysis.'),
@@ -1080,6 +1092,7 @@ function dictionary(c, tab = 'learn') {
     pill('🎮 Play', () => dictionary(c, 'play'), tab === 'play'),
     pill('Words ' + mine().length, () => dictionary(c, 'words'), tab === 'words'),
     pill('Mistakes ' + mistakes.filter((m) => m.lang === lang).length, () => dictionary(c, 'mistakes'), tab === 'mistakes'),
+    pill('🛣️ Local ways ' + routesSaved.filter((r) => r.lang === lang).length, () => dictionary(c, 'routes'), tab === 'routes'),
   );
   c.append(tabs);
   if (tab === 'learn') return learn(c);
@@ -1120,6 +1133,31 @@ function dictionary(c, tab = 'learn') {
     };
     input.oninput = render;
     render();
+  }
+  if (tab === 'routes') {
+    const list = routesSaved.filter((r) => r.lang === lang);
+    if (!list.length)
+      c.append(node('p', 'Like knowing the back roads in your city: when Yapsi shows other ways a local would say something, tap save and they collect here.'));
+    list.forEach((r) => {
+      let a = node('div', '');
+      a.className = 'entry';
+      let t = node('div', '');
+      let st = node('small', ROUTE_STYLE[r.style] || ROUTE_STYLE.everyday);
+      st.className = 'rs ' + (r.style || 'everyday');
+      t.append(st, node('p', r.say));
+      if (r.note) t.append(node('small', r.note));
+      if (r.from) t.append(node('small', 'Same as: ' + r.from));
+      a.append(
+        t,
+        button('sound', 'Hear it', () => say(r.say, r.lang)),
+        button('close', 'Remove', () => {
+          routesSaved.splice(routesSaved.indexOf(r), 1);
+          store('yapsiRoutes', routesSaved);
+          dictionary(c, 'routes');
+        }),
+      );
+      c.append(a);
+    });
   }
   if (tab === 'mistakes') {
     const list = mistakes.filter((m) => m.lang === lang);
@@ -1470,10 +1508,15 @@ async function chat(scene = false) {
       image: scene ? frame() : null,
     });
     let c = d.correction?.better ? d.correction : null;
-    history.push({ role: 'user', content: t }, { role: 'assistant', content: d.reply, ...(c ? { correction: c } : {}) });
+    let rt = localStorage.yapsiRoutesOn !== 'off' && Array.isArray(d.routes) ? d.routes.filter((r) => r?.say).slice(0, 3) : [];
+    history.push(
+      { role: 'user', content: t },
+      { role: 'assistant', content: d.reply, ...(c ? { correction: c } : {}), ...(rt.length ? { routes: rt, from: c?.better || t } : {}) },
+    );
     saveChat();
     award(3, 'chat', true);
     if (c) fix(c);
+    if (rt.length) showRoutes(rt, c?.better || t);
     bubble(d.reply, false);
     status('');
     busy = false;
@@ -1496,6 +1539,40 @@ async function chat(scene = false) {
   } finally {
     busy = false;
   }
+}
+// Other routes: like a local who knows several roads to the same place,
+// show 2-3 other natural ways a native speaker would say what the learner meant.
+const ROUTE_STYLE = { casual: '😎 Casual', everyday: '🙂 Everyday', formal: '🎩 Formal' };
+function showRoutes(list, from) {
+  let log = $('chatlog');
+  if (!log || !list?.length) return;
+  let b = node('div', '');
+  b.className = 'bubble routes';
+  b.append(node('b', '🛣️ Other ways a local would say it'));
+  list.forEach((r) => {
+    let row = node('div', '');
+    row.className = 'route';
+    let t = node('div', '');
+    let st = node('small', ROUTE_STYLE[r.style] || ROUTE_STYLE.everyday);
+    st.className = 'rs ' + (r.style || 'everyday');
+    t.append(st, node('p', r.say));
+    if (r.note) t.append(node('small', r.note));
+    let sv = button('save', 'Save this way to say it', () => {
+      if (!routesSaved.some((x) => x.say === r.say && x.lang === lang)) {
+        routesSaved.unshift({ say: r.say, style: r.style || 'everyday', note: r.note || '', from: from || '', lang });
+        routesSaved = routesSaved.slice(0, 300);
+        store('yapsiRoutes', routesSaved);
+        if (typeof award === 'function') award(1, 'route', true);
+      }
+      sv.classList.add('active');
+      if (typeof toast === 'function') toast('🛣️ Saved to Local ways');
+    });
+    if (routesSaved.some((x) => x.say === r.say && x.lang === lang)) sv.classList.add('active');
+    row.append(t, button('sound', 'Hear it', () => say(r.say)), sv);
+    b.append(row);
+  });
+  log.append(b);
+  log.scrollTop = log.scrollHeight;
 }
 function fix(c, log_it = true) {
   if (log_it) {

@@ -132,6 +132,7 @@ function buildPrompt(d) {
 
   if (d.action === 'chat') {
     const correct = d.correct !== false;
+    const routes = d.routes !== false;
     return {
       system:
         `You are Yapsi, a warm, encouraging ${lang} conversation tutor. The learner's own language is ${native}. Level: ${level}.${KID} ` +
@@ -143,7 +144,15 @@ function buildPrompt(d) {
             `set "correction" to {"said": what they said, "better": the natural corrected ${lang} sentence, "why": one short friendly explanation in ${native}}. ` +
             `If it is fine, set "correction" to null. Never nitpick acceptable variants. `
           : `Do not correct the learner; set "correction" to null. `) +
-        `Reply with ONE JSON object only: {"reply": string, "correction": object|null}.`,
+        (routes
+          ? `OTHER ROUTES: like a local who knows several roads to the same place, set "routes" to 2-3 OTHER natural ways a native ${lang} speaker ` +
+            `would say what the learner meant (build on the corrected version if there was a mistake), ordered from casual to formal: ` +
+            `[{"say": the ${lang} phrase, "style": "casual"|"everyday"|"formal", "note": a very short ${native} hint on when locals use it}]. ` +
+            `Each must really differ from the learner's sentence and from "better", sound like real everyday speech (not textbook), and suit a ${level} learner. ` +
+            `If the learner's message is too short to vary (e.g. "ok", "yes", one word), set "routes" to []. `
+          : `Set "routes" to []. `) +
+        `Reply with ONE JSON object only: {"reply": string, "correction": object|null, "routes": array}.`,
+      max: routes ? 900 : 600,
       history: (Array.isArray(d.history) ? d.history : [])
         .slice(-10)
         .filter((h) => h && (h.role === 'user' || h.role === 'assistant'))
@@ -238,7 +247,7 @@ async function callAnthropic(env, p) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: env.YAPSI_MODEL || 'claude-haiku-5-5', max_tokens: 600, system: p.system, messages }),
+    body: JSON.stringify({ model: env.YAPSI_MODEL || 'claude-haiku-5-5', max_tokens: p.max || 600, system: p.system, messages }),
   });
   if (!r.ok) throw new Error('provider ' + r.status);
   const j = await r.json();
@@ -251,7 +260,7 @@ async function callOpenAI(env, p) {
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: env.YAPSI_MODEL || 'gpt-4o-mini', messages, response_format: { type: 'json_object' }, max_tokens: 600 }),
+    body: JSON.stringify({ model: env.YAPSI_MODEL || 'gpt-4o-mini', messages, response_format: { type: 'json_object' }, max_tokens: p.max || 600 }),
   });
   if (!r.ok) throw new Error('provider ' + r.status);
   const j = await r.json();
@@ -305,6 +314,13 @@ export async function onRequestPost({ request, env }) {
     if (!out || (p.valid ? !p.valid(out) : typeof out[p.key] !== 'string')) return fail('Invalid AI response', 502, extra);
     if (d.action === 'chat' && out.correction && (typeof out.correction !== 'object' || !out.correction.better))
       out.correction = null;
+    if (d.action === 'chat') {
+      const STYLES = ['casual', 'everyday', 'formal'];
+      out.routes = (Array.isArray(out.routes) ? out.routes : [])
+        .filter((r) => r && typeof r.say === 'string' && r.say.trim())
+        .slice(0, 3)
+        .map((r) => ({ say: clip(r.say, 200), style: STYLES.includes(r.style) ? r.style : 'everyday', note: clip(r.note, 160) }));
+    }
     return json(out, 200, extra);
   } catch (e) {
     return fail('AI provider unavailable; check server configuration', 502, extra);
