@@ -2,6 +2,13 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.7: 🛣️ Other routes (how locals say it)
+A local knows several roads to the same place; a native speaker knows several ways to say the same thing.
+- After you say something to the coach (or in role-play), Yapsi shows **2–3 other ways a local would say it**, tagged 😎 Casual / 🙂 Everyday / 🎩 Formal, each with a short note on when people use it.
+- If you made a mistake, the routes build on the corrected sentence. Tap 🔊 to hear one, or save it.
+- Saved ones collect in **My dictionary → 🛣️ Local ways**.
+- Turn it off in Settings → **Other ways to say it**.
+
 ## New in 4.6: 🎮 Play (My dictionary → Play)
 - **XP & levels**: everything earns XP. A 🧊 streak freeze is earned every 7 days (hold up to 2) and covers one missed day.
 - **Daily missions**: scavenger hunts like "find a 🌸", "something from the kitchen", "circle part of something", "trace 3 letters".
