@@ -99,6 +99,8 @@ function phrasesView(cat = 'greet') {
     w.className = 'word';
     t.append(w);
     if (d.pronunciation) t.append(node('small', d.pronunciation));
+    const sr = typeof soundRow === 'function' && soundRow(d);
+    if (sr) t.append(sr);
     const m = meaningOf(d);
     if (m) t.append(node('small', flags[codes.indexOf(native)] + ' ' + m));
     if (best[d.key] != null) t.append(node('small', stars(best[d.key]) + ' best'));
