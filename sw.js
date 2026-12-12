@@ -1,7 +1,7 @@
 // Yapsi service worker — cache-first for instant launch, refreshed in the background.
-const CACHE = 'yapsi-v4-8';
+const CACHE = 'yapsi-v4-10';
 const CORE = [
-  './', './index.html', './app.js', './vocab.js', './letters.js', './fun.js', './manifest.json', './privacy.html',
+  './', './index.html', './app.js', './vocab.js', './letters.js', './fun.js', './practice.js', './manifest.json', './privacy.html',
   './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png', './badge-96.png',
 ];
 self.addEventListener('install', (e) =>
