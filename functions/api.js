@@ -89,6 +89,12 @@ const MARKS = (d) =>
   d.marked
     ? `The user marked what they mean on the image with yellow numbered marks: a small circle = that spot; a traced outline = exactly the region inside it. Name precisely what is marked at that scale: if an outline surrounds only PART of an object (e.g. a car door, a shoe lace, a cup handle), name that part, not the whole object; if it surrounds the whole object, name the whole object. Ignore the marks themselves. `
     : '';
+const CHARS = (lang) =>
+  /mandarin|chinese/i.test(lang)
+    ? `chars (array of [character, its pinyin with tone mark] for every Chinese character of word, in order), `
+    : /japanese/i.test(lang)
+      ? `chars (array of [kanji or kanji group, its reading in romaji] for each kanji in word, in order; [] if no kanji), `
+      : '';
 function buildPrompt(d) {
   const lang = clip(d.language || 'Spanish', 80);
   const native = clip(d.native || 'English', 80);
@@ -107,7 +113,7 @@ function buildPrompt(d) {
             ? `Find up to 6 distinct, clearly visible everyday objects in the image (most prominent first). `
             : MARKS(d) + `Identify what is marked by EACH numbered mark, in number order (normalized centers/boxes, origin top-left): ${JSON.stringify(pts)}. `) +
           `Never invent objects you cannot see. For each object return: word (${lang}, with article if appropriate), ` +
-          `english (lowercase English name, used as an ID), native_word (name in ${native}), pronunciation (easy respelling for a ${native} speaker), ` +
+          `english (lowercase English name, used as an ID), native_word (name in ${native}), pronunciation (easy respelling for a ${native} speaker), ${CHARS(lang)}` +
           `sentence (short natural ${lang} sentence using it), translation (sentence in ${native}), note (one short tip in ${native}), ` +
           `category (one of: kitchen, home, outside, food, clothes, animal, nature, other), x and y (normalized center of the object, 0-1). Return {"items": [ ... ]} in the same order${d.all ? '' : ' as the points'}.`,
         image: d.image,
@@ -121,7 +127,7 @@ function buildPrompt(d) {
         MARKS(d) +
         `Identify the object (or part) at the selection below (normalized, origin top-left; a box means a traced region), or teach the supplied object. ` +
         `If unclear say so in "note"; never invent. Return JSON keys: word (${lang}, include article if appropriate), ` +
-        `english (the object's name in English, lowercase, used as an ID), pronunciation (easy respelling for a ${native} speaker), ` +
+        `english (the object's name in English, lowercase, used as an ID), pronunciation (easy respelling for a ${native} speaker), ${CHARS(lang)}` +
         `sentence (short natural everyday ${lang} sentence using the word), translation (that sentence in ${native}), ` +
         `native_word (the object's name in ${native}, with article if natural), category (one of: kitchen, home, outside, food, clothes, animal, nature, other), note (one short grammar/usage tip written in ${native}). ` +
         `Selection: ${JSON.stringify(d.point ?? null)} Object: ${clip(d.object, 200)}`,

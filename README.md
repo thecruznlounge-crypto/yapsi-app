@@ -2,6 +2,14 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.9: 🔤 Sound it out
+For Korean, Mandarin, Japanese and Arabic, every word and phrase now shows **which character makes which sound**, as tappable tiles:
+- **Korean**: each syllable block with its sound, and the letters inside it (사 = ㅅ s + ㅏ a).
+- **Mandarin**: each character with its pinyin syllable and tone (苹 píng · 果 guǒ).
+- **Japanese**: each kana with its romaji (small ゃ/っ/ー handled), and kanji with their reading (outlined).
+- **Arabic**: each letter, right to left, with its sound.
+Tap any tile to hear just that character. Shown in lessons, review cards, pronunciation practice and the phrasebook. AI-identified Chinese/Japanese words now come with per-character readings too.
+
 ## New in 4.8: practice what you looked up
 - **🗂️ My lookups** (Play): everything you scanned or searched, with its real photo. Tap one to reopen its lesson.
 - **🖼️ Photo match**: a 10-round challenge built from your own photos: photo → pick the word, then word → pick the photo. Streaks, best score, XP. Tops up with everyday items if you have fewer than 4 lookups.

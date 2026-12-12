@@ -966,6 +966,10 @@ function pairBox(d, hideTarget) {
   t.append(node('small', flags[codes.indexOf(d.lang)] + ' Learning (' + endo[codes.indexOf(d.lang)] + ')'), w);
   const rd = readOf(d);
   if (rd && !hideTarget) t.append(node('span', rd));
+  if (!hideTarget && typeof soundRow === 'function') {
+    const sr = soundRow(d, true);
+    if (sr) t.append(sr);
+  }
   if (d.lang !== native) box.append(n);
   box.append(t);
   return box;
