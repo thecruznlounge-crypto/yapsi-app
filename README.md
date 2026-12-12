@@ -2,6 +2,13 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.8: practice what you looked up
+- **🗂️ My lookups** (Play): everything you scanned or searched, with its real photo. Tap one to reopen its lesson.
+- **🖼️ Photo match**: a 10-round challenge built from your own photos: photo → pick the word, then word → pick the photo. Streaks, best score, XP. Tops up with everyday items if you have fewer than 4 lookups.
+- **🗣️ Pronounce**: hear it (normal or 🐢 slow), say it, get a score and stars, plus an AI tip when a sound is off. Practise your lookups, any phrase set, or **🎯 Needs work** (anything under 70%).
+- **💬 Phrases**: offline phrasebook in all 12 languages: 👋 Greetings, ❓ Questions, 💬 Responses, 🧭 Directions (39 phrases, with romaji / pinyin / Arabic transliteration / Korean romanization). Each has 🔊 and 🎙️ say-it scoring.
+- Also on the Learn tab.
+
 ## New in 4.7: 🛣️ Other routes (how locals say it)
 A local knows several roads to the same place; a native speaker knows several ways to say the same thing.
 - After you say something to the coach (or in role-play), Yapsi shows **2–3 other ways a local would say it**, tagged 😎 Casual / 🙂 Everyday / 🎩 Formal, each with a short note on when people use it.
