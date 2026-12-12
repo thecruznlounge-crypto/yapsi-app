@@ -248,6 +248,10 @@ function playHub(c) {
     t.onclick = fn;
     grid.append(t);
   };
+  tile('🗂️', 'My lookups', lookupsView);
+  tile('🖼️', 'Photo match', photoMatch);
+  tile('🗣️', 'Pronounce', pronounceMenu);
+  tile('💬', 'Phrases', () => phrasesView());
   tile('📗', 'Home Dex', dexView);
   tile('📍', 'My places', placesView);
   tile('⚡', 'Speed match', () => speedMatch());

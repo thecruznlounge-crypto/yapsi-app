@@ -1215,6 +1215,7 @@ function learn(c) {
       dictionary(c, 'learn');
     }),
   );
+  go.append(pill('💬 Phrases', () => phrasesView()), pill('🗣️ Pronounce', pronounceMenu), pill('🖼️ Photo match', photoMatch));
   if (p.convoOpen) go.append(pill('💬 Start a conversation', startConversation));
   go.append(pill('🧪 Test my level', levelTest));
   c.append(go);
