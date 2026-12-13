@@ -2,6 +2,13 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.11: 🎨 Colors
+- **Colors**: 11 basic colors in all 12 languages, with swatches, readings, 🔤 Sound it out tiles, 🔊 and 🎙️ say-it scoring. ➕ adds them all to your study plan.
+- **🎯 Color quiz**: swatch → pick the word, hear the word → tap the color, and "what color is the 🍌?".
+- **📷 Color hunt**: Yapsi names a color; point your camera's circle at something that color and hold it to score. 5 colors per hunt, best time saved.
+- **Free look**: point at anything and Yapsi says its color out loud. Works offline (color detection runs on the phone).
+- In Play and on the Learn tab.
+
 ## New in 4.10: 👂 Fast ears
 Native speakers talk fast. Fast ears trains your ear for it:
 - Hear a line, then **tap every word you heard**, **put the words in order**, or **pick which line was said**.
