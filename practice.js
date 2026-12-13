@@ -376,3 +376,186 @@ async function photoMatch() {
   };
   ask();
 }
+
+// ---------- 👂 Fast ears: understand native-speed speech ----------
+// Hear a line, then catch the words, put them in order, or pick what was said.
+// Speed adapts: two clean rounds in a row speeds it up, a miss slows it down.
+const EAR_SPEEDS = [
+  [0.7, '🐢', 'Slow'],
+  [0.85, '🚶', 'Easy'],
+  [1.0, '🗣️', 'Normal'],
+  [1.15, '🏃', 'Fast'],
+  [1.3, '⚡', 'Native'],
+];
+const earWord = (w) => w.replace(/[¿?¡!.,;:。？！、，«»"“”]/g, '').trim();
+function earClips() {
+  const n = codes.indexOf(native),
+    i = codes.indexOf(lang);
+  const clips = PHRASES.map((p) => ({ text: p[phCol(lang)], meaning: lang === native ? '' : p[phCol(native)] }));
+  routesSaved.filter((r) => r.lang === lang).forEach((r) => clips.push({ text: r.say, meaning: r.note || '' }));
+  lookups()
+    .map((d) => rowFor(d.english))
+    .filter(Boolean)
+    .forEach((r) => clips.push({ text: sentence(i, r), meaning: n === i ? '' : sentence(n, r) }));
+  if (clips.length < 50) shuffle(lex).slice(0, 12).forEach((r) => clips.push({ text: sentence(i, r), meaning: n === i ? '' : sentence(n, r) }));
+  const seen = new Set();
+  return clips
+    .filter((c) => c.text && !seen.has(c.text) && seen.add(c.text))
+    .map((c) => ({ ...c, words: tiles(c.text, lang).map(earWord).filter(Boolean) }));
+}
+function fastEars() {
+  const clips = shuffle(earClips());
+  const allWords = [...new Set(clips.flatMap((c) => c.words))];
+  const key = 'yapsiEarSpeed_' + lang;
+  let lv = Math.min(Number(localStorage[key] ?? 1), EAR_SPEEDS.length - 1),
+    top = lv,
+    i = 0,
+    score = 0,
+    clean = 0,
+    hinted = false;
+  const ROUNDS = 10;
+  const c = panel('👂 Fast ears');
+  const meter = node('div', ''),
+    info = node('small', ''),
+    box = node('div', '');
+  meter.className = 'earm';
+  c.append(meter, info, box);
+  const drawMeter = () => {
+    meter.replaceChildren();
+    EAR_SPEEDS.forEach(([, ic, name], k) => {
+      const s = node('span', ic + ' ' + name);
+      if (k === lv) s.className = 'on';
+      else if (k < lv) s.className = 'past';
+      meter.append(s);
+    });
+  };
+  const rate = () => EAR_SPEEDS[lv][0];
+  const play = (t, r = rate()) => say(t, lang, null, r);
+  const controls = (t) => {
+    const row = node('div', '');
+    row.className = 'row';
+    row.append(
+      pill('🔁 Again', () => play(t)),
+      pill('🐢 Slower', () => {
+        hinted = true;
+        play(t, Math.max(0.6, rate() - 0.3));
+      }),
+    );
+    return row;
+  };
+  const result = (ok, clip, partial) => {
+    if (ok) {
+      score++;
+      clean = hinted ? 0 : clean + 1;
+      if (clean >= 2 && lv < EAR_SPEEDS.length - 1) {
+        lv++;
+        clean = 0;
+        top = Math.max(top, lv);
+        toast?.(EAR_SPEEDS[lv][1] + ' Speeding up: ' + EAR_SPEEDS[lv][2]);
+      }
+    } else {
+      clean = 0;
+      if (lv > 0) {
+        lv--;
+        toast?.('🐢 Slowing down a little');
+      }
+    }
+    localStorage[key] = lv;
+    const fb = node('div', '');
+    fb.className = 'fb ' + (ok ? 'ok' : 'no');
+    fb.append(node('b', ok ? '✓ You got it' : partial || 'Not quite: here’s what was said'));
+    const w = node('p', clip.text);
+    w.className = 'word';
+    fb.append(w);
+    const sr = typeof soundRow === 'function' && soundRow({ word: clip.text, lang, pronunciation: '' });
+    if (sr) fb.append(sr);
+    if (clip.meaning) fb.append(node('small', flags[codes.indexOf(native)] + ' ' + clip.meaning));
+    box.append(fb, controls(clip.text), pill(i + 1 < ROUNDS ? 'Next ›' : 'Finish', () => (i++, ask())));
+    play(clip.text);
+  };
+  // A: tap every word you heard
+  const catchRound = (clip) => {
+    const targets = shuffle([...new Set(clip.words)]).slice(0, Math.min(3, clip.words.length));
+    const tn = targets.map(norm);
+    const others = shuffle(allWords.filter((w) => !clip.words.some((x) => norm(x) === norm(w))));
+    const chips = shuffle([...targets, ...others.slice(0, Math.max(3, 6 - targets.length))]);
+    box.append(node('p', 'Tap every word you hear (' + targets.length + ')'), controls(clip.text));
+    const g = node('div', '');
+    g.className = 'tiles';
+    const picked = new Set();
+    chips.forEach((w) => {
+      const b = node('button', w);
+      b.className = 'tile';
+      b.onclick = () => {
+        picked.has(w) ? picked.delete(w) : picked.add(w);
+        b.classList.toggle('sel');
+      };
+      g.append(b);
+    });
+    const check = pill('Check', () => {
+      [...g.children].forEach((b) => {
+        b.disabled = true;
+        const hit = tn.includes(norm(b.textContent));
+        if (hit) b.classList.add('right');
+        else if (picked.has(b.textContent)) b.classList.add('wrong');
+      });
+      const got = [...picked].filter((w) => tn.includes(norm(w))).length,
+        wrong = picked.size - got;
+      check.remove();
+      result(got === targets.length && !wrong, clip, got ? 'Caught ' + got + ' of ' + targets.length + (wrong ? ' · ' + wrong + ' extra' : '') : '');
+    });
+    box.append(g, check);
+  };
+  // B: build the line from what you heard
+  const orderRound = (clip) => {
+    box.append(node('p', 'Put the words in the order you hear them'), controls(clip.text));
+    box.append(sentenceBuilder(clip.text, lang, (ok) => result(ok, clip)));
+  };
+  // C: which line did you hear?
+  const pickRound = (clip) => {
+    const opts = shuffle([clip, ...shuffle(clips.filter((x) => x !== clip)).slice(0, 2)]);
+    box.append(node('p', 'Which one did you hear?'), controls(clip.text));
+    const btns = [];
+    opts.forEach((o) => {
+      const b = pill(o.text, () => {
+        btns.forEach((z) => (z.disabled = true));
+        b.classList.add(o === clip ? 'right' : 'wrong');
+        if (o !== clip) btns[opts.indexOf(clip)].classList.add('right');
+        result(o === clip, clip);
+      });
+      b.classList.add('opt');
+      btns.push(b);
+      box.append(b);
+    });
+  };
+  const ask = () => {
+    if (i >= ROUNDS || !clips.length) return end();
+    hinted = false;
+    box.replaceChildren();
+    drawMeter();
+    info.textContent = 'Round ' + (i + 1) + '/' + ROUNDS + ' · ' + score + ' correct · ' + EAR_SPEEDS[lv][1] + ' ×' + rate();
+    const clip = clips[i % clips.length];
+    const type = i % 3;
+    if (type === 1 && clip.words.length >= 2 && clip.words.length <= 7) orderRound(clip);
+    else if (type === 2 && clips.length >= 3) pickRound(clip);
+    else catchRound(clip);
+    setTimeout(() => play(clip.text), 250);
+  };
+  const end = () => {
+    box.replaceChildren();
+    drawMeter();
+    info.textContent = '';
+    logDay('games');
+    award(score * 3 + 5, null);
+    const bk = 'yapsiEarTop_' + lang,
+      prev = Number(localStorage[bk] ?? -1);
+    if (top > prev) localStorage[bk] = top;
+    box.append(
+      node('h2', score + ' / ' + ROUNDS),
+      node('p', 'Top speed: ' + EAR_SPEEDS[top][1] + ' ' + EAR_SPEEDS[top][2] + (top > prev ? '  🏆 new best' : '')),
+      node('small', top >= 4 ? 'You’re keeping up with native speed.' : 'Keep going: two clean rounds in a row speeds things up.'),
+    );
+    box.append(pill('Play again', fastEars), pill('Back to Play', () => openPanel('dictionary', 'play')));
+  };
+  ask();
+}

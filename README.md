@@ -2,6 +2,14 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.10: 👂 Fast ears
+Native speakers talk fast. Fast ears trains your ear for it:
+- Hear a line, then **tap every word you heard**, **put the words in order**, or **pick which line was said**.
+- Speed adapts as you go: 🐢 Slow → 🚶 Easy → 🗣️ Normal → 🏃 Fast → ⚡ Native. Two clean rounds in a row speeds it up; a miss slows it down. Your level is saved per language.
+- 🔁 replay anytime; 🐢 slower replay is there when you need it (it just won't count toward speeding up).
+- After each round you see the line with 🔤 Sound it out tiles and its meaning.
+- Uses the phrasebook, your saved Local ways and sentences from things you looked up. In Play and on the Learn tab.
+
 ## New in 4.9: 🔤 Sound it out
 For Korean, Mandarin, Japanese and Arabic, every word and phrase now shows **which character makes which sound**, as tappable tiles:
 - **Korean**: each syllable block with its sound, and the letters inside it (사 = ㅅ s + ㅏ a).
