@@ -7,6 +7,7 @@ Visual language-learning PWA: point the camera at anything, tap it, learn the wo
 - **🎯 Color quiz**: swatch → pick the word, hear the word → tap the color, and "what color is the 🍌?".
 - **📷 Color hunt**: Yapsi names a color; point your camera's circle at something that color and hold it to score. 5 colors per hunt, best time saved.
 - **Free look**: point at anything and Yapsi says its color out loud. Works offline (color detection runs on the phone).
+- **Object colors**: when you scan or tap something, Yapsi also tells you its color, said the natural way with the object ("la taza roja" · the red cup). It shows on the tag and in the lesson with 🔊. If the AI can't tell, the phone measures the color where you tapped.
 - In Play and on the Learn tab.
 
 ## New in 4.10: 👂 Fast ears
