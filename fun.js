@@ -248,6 +248,7 @@ function playHub(c) {
     t.onclick = fn;
     grid.append(t);
   };
+  tile('👂', 'Fast ears', fastEars);
   tile('🗂️', 'My lookups', lookupsView);
   tile('🖼️', 'Photo match', photoMatch);
   tile('🗣️', 'Pronounce', pronounceMenu);
