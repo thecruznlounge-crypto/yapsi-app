@@ -249,6 +249,7 @@ function playHub(c) {
     grid.append(t);
   };
   tile('👂', 'Fast ears', fastEars);
+  tile('🎨', 'Colors', colorsView);
   tile('🗂️', 'My lookups', lookupsView);
   tile('🖼️', 'Photo match', photoMatch);
   tile('🗣️', 'Pronounce', pronounceMenu);
