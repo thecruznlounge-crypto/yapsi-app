@@ -321,3 +321,59 @@ async function colorHunt(free = false) {
     }
   }, 200);
 }
+
+// ---------- object colors (camera scans) ----------
+// On-device color at a tapped point (normalized image coords), used when the AI doesn't give one.
+function colorAt(media, p) {
+  try {
+    const w = media.videoWidth || media.naturalWidth,
+      h = media.videoHeight || media.naturalHeight;
+    if (!w || !p) return null;
+    let cx = p.x,
+      cy = p.y,
+      sz = Math.min(w, h) * 0.05;
+    if (Array.isArray(p.box)) {
+      const [x0, y0, x1, y1] = p.box;
+      cx = (x0 + x1) / 2;
+      cy = (y0 + y1) / 2;
+      sz = Math.max(sz, Math.min((x1 - x0) * w, (y1 - y0) * h) * 0.4);
+    }
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 16;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.drawImage(media, cx * w - sz / 2, cy * h - sz / 2, sz, sz, 0, 0, 16, 16);
+    const px = g.getImageData(0, 0, 16, 16).data;
+    let r = 0,
+      gg = 0,
+      b = 0;
+    for (let k = 0; k < px.length; k += 4) (r += px[k]), (gg += px[k + 1]), (b += px[k + 2]);
+    const n = px.length / 4;
+    return classifyColor(r / n, gg / n, b / n);
+  } catch (e) {
+    return null;
+  }
+}
+// "🔴 la taza roja · the red cup" for a scanned object.
+function colorLine(d, compact) {
+  const row = colorRow(d.color);
+  if (!row) return node('span', '');
+  const cw = colorWord(row);
+  const phrase = d.color_phrase || cw.word,
+    nat = d.lang === native ? '' : d.color_native || cw.native_word;
+  if (compact) {
+    const s = node('small', '');
+    s.className = 'ctag';
+    s.append(swatch(cw.hex, 11), document.createTextNode(phrase));
+    return s;
+  }
+  const e = node('div', '');
+  e.className = 'colorline';
+  const t = node('div', '');
+  t.append(node('small', '🎨 ' + (d.color_phrase ? 'With its color' : 'Color')), node('b', phrase));
+  if (nat) t.append(node('small', flags[codes.indexOf(native)] + ' ' + nat));
+  if (d.color_phrase && phrase !== cw.word) t.append(node('small', cw.word + (cw.pronunciation ? ' · ' + cw.pronunciation : '') + ' = ' + (lang === native ? row[0] : cw.native_word)));
+  const sw = swatch(cw.hex, 38);
+  sw.onclick = () => say(phrase, d.lang);
+  e.append(sw, t, button('sound', 'Hear it with the color', () => say(phrase, d.lang)));
+  return e;
+}

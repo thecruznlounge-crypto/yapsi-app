@@ -95,6 +95,22 @@ const CHARS = (lang) =>
     : /japanese/i.test(lang)
       ? `chars (array of [kanji or kanji group, its reading in romaji] for each kanji in word, in order; [] if no kanji), `
       : '';
+const COLOR_SET = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'brown', 'black', 'white', 'gray'];
+const COLORS_ASK = (lang, native) =>
+  `color (the object's main color, exactly one of: ${COLOR_SET.join(', ')}; "" if it has no single main color), ` +
+  `color_phrase (the object together with its color in ${lang}, natural word order and agreement, e.g. Spanish "la taza roja"; "" if no color), ` +
+  `color_native (that same phrase in ${native}), `;
+function cleanColor(o) {
+  if (!o || typeof o !== 'object') return;
+  if (!COLOR_SET.includes(o.color)) {
+    delete o.color;
+    delete o.color_phrase;
+    delete o.color_native;
+  } else {
+    o.color_phrase = clip(o.color_phrase, 160);
+    o.color_native = clip(o.color_native, 160);
+  }
+}
 function buildPrompt(d) {
   const lang = clip(d.language || 'Spanish', 80);
   const native = clip(d.native || 'English', 80);
@@ -113,7 +129,7 @@ function buildPrompt(d) {
             ? `Find up to 6 distinct, clearly visible everyday objects in the image (most prominent first). `
             : MARKS(d) + `Identify what is marked by EACH numbered mark, in number order (normalized centers/boxes, origin top-left): ${JSON.stringify(pts)}. `) +
           `Never invent objects you cannot see. For each object return: word (${lang}, with article if appropriate), ` +
-          `english (lowercase English name, used as an ID), native_word (name in ${native}), pronunciation (easy respelling for a ${native} speaker), ${CHARS(lang)}` +
+          `english (lowercase English name, used as an ID), native_word (name in ${native}), pronunciation (easy respelling for a ${native} speaker), ${CHARS(lang)}${COLORS_ASK(lang, native)}` +
           `sentence (short natural ${lang} sentence using it), translation (sentence in ${native}), note (one short tip in ${native}), ` +
           `category (one of: kitchen, home, outside, food, clothes, animal, nature, other), x and y (normalized center of the object, 0-1). Return {"items": [ ... ]} in the same order${d.all ? '' : ' as the points'}.`,
         image: d.image,
@@ -127,7 +143,7 @@ function buildPrompt(d) {
         MARKS(d) +
         `Identify the object (or part) at the selection below (normalized, origin top-left; a box means a traced region), or teach the supplied object. ` +
         `If unclear say so in "note"; never invent. Return JSON keys: word (${lang}, include article if appropriate), ` +
-        `english (the object's name in English, lowercase, used as an ID), pronunciation (easy respelling for a ${native} speaker), ${CHARS(lang)}` +
+        `english (the object's name in English, lowercase, used as an ID), pronunciation (easy respelling for a ${native} speaker), ${CHARS(lang)}${d.image ? COLORS_ASK(lang, native) : ''}` +
         `sentence (short natural everyday ${lang} sentence using the word), translation (that sentence in ${native}), ` +
         `native_word (the object's name in ${native}, with article if natural), category (one of: kitchen, home, outside, food, clothes, animal, nature, other), note (one short grammar/usage tip written in ${native}). ` +
         `Selection: ${JSON.stringify(d.point ?? null)} Object: ${clip(d.object, 200)}`,
@@ -320,6 +336,10 @@ export async function onRequestPost({ request, env }) {
     if (!out || (p.valid ? !p.valid(out) : typeof out[p.key] !== 'string')) return fail('Invalid AI response', 502, extra);
     if (d.action === 'chat' && out.correction && (typeof out.correction !== 'object' || !out.correction.better))
       out.correction = null;
+    if (d.action === 'identify') {
+      cleanColor(out);
+      (Array.isArray(out.items) ? out.items : []).forEach(cleanColor);
+    }
     if (d.action === 'chat') {
       const STYLES = ['casual', 'everyday', 'formal'];
       out.routes = (Array.isArray(out.routes) ? out.routes : [])

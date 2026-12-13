@@ -162,6 +162,7 @@ function renderTags() {
     tw.className = 'tw';
     tw.append(document.createTextNode(flags[codes.indexOf(d.lang)] + ' ' + d.word + (rd ? ' · ' + rd : '')));
     if (nw) tw.append(node('small', flags[codes.indexOf(native)] + ' ' + nw));
+    if (d.color && typeof colorLine === 'function') tw.append(colorLine(d, true));
     el.append(
       tw,
       button('sound', 'Hear word', () => say(d.word, d.lang)),
@@ -605,6 +606,8 @@ async function identifyMany(pts) {
   $('panel').hidden = true;
   if (busy) return;
   const shot = captureShot();
+  const media = visibleMedia();
+  const tapColors = typeof colorAt === 'function' ? (pts || []).map((p) => colorAt(media, p)) : [];
   const image = frame(pts || []);
   if (!image) return;
   busy = true;
@@ -622,6 +625,10 @@ async function identifyMany(pts) {
     const g = geom(visibleMedia());
     const list = items.map((d, i) => {
       const it = { ...d, lang, native_lang: native };
+      if (!it.color && typeof colorAt === 'function') {
+        const c = tapColors[i] || (typeof d.x === 'number' ? colorAt(media, d) : null);
+        if (c) it.color = c;
+      }
       delete it.x;
       delete it.y;
       cacheId(it);
@@ -659,7 +666,9 @@ function lesson() {
   let d = current,
     c = panel('Lesson');
   const ns = nativeSentence(d);
-  c.append(pairBox(d), node('p', d.sentence || ''));
+  c.append(pairBox(d));
+  if (d.color && typeof colorLine === 'function') c.append(colorLine(d));
+  c.append(node('p', d.sentence || ''));
   setTimeout(() => c.isConnected && navigator.onLine && c.append(cultureBtn(d)), 0);
   if (ns) c.append(node('small', flags[codes.indexOf(native)] + ' ' + ns));
   c.append(node('p', d.note && d.note !== 'Offline vocabulary' ? d.note : ''));
