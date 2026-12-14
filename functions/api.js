@@ -300,6 +300,37 @@ function parse(text) {
   return null;
 }
 
+// ---------- natural voice for languages phones can't speak (Haitian Creole) ----------
+async function tts(env, d, ip) {
+  if (!env.OPENAI_API_KEY) return fail('Cloud voice not available', 501);
+  const text = clip(d.text, 400);
+  const language = clip(d.language || 'Haitian Creole', 60);
+  if (!text) return fail('Nothing to say');
+  if (await throttled(env, ip)) return fail('Slow down a little — try again in a minute', 429);
+  const r = await fetch('https://api.openai.com/v1/audio/speech', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: env.YAPSI_TTS_MODEL || 'gpt-4o-mini-tts',
+      voice: env.YAPSI_TTS_VOICE || 'coral',
+      input: text,
+      response_format: 'mp3',
+      instructions:
+        `Speak ONLY in ${language}, as a native speaker from ${/haitian/i.test(language) ? 'Port-au-Prince, Haiti' : 'the region where it is spoken'} would. ` +
+        (/haitian/i.test(language)
+          ? 'This is Haitian Creole (Kreyòl ayisyen), not Spanish and not French: read every word by Kreyòl spelling. ' +
+            'Every written letter is pronounced: final consonants are said (lòt, pat, konnen), e is always "ay" as in café, è is "eh", ò is "aw", ou is "oo", ' +
+            'an/en/on are nasal, g is always hard, s is always "s", ch is "sh", j is "zh", r is soft. Warm, clear, unhurried classroom pace.'
+          : 'Clear, natural, unhurried classroom pace.'),
+    }),
+  });
+  if (!r.ok) return fail('Voice unavailable right now', 502);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return json({ audio: 'data:audio/mpeg;base64,' + btoa(bin) });
+}
+
 // ---------- handler ----------
 export async function onRequestPost({ request, env }) {
   if (!originOk(request, env)) return fail('Forbidden', 403);
@@ -324,6 +355,7 @@ export async function onRequestPost({ request, env }) {
   }
   if (!d || typeof d !== 'object') return fail('Invalid request');
   if (d.image && !IMG.test(d.image)) return fail('Invalid image');
+  if (d.action === 'tts') return tts(env, d, ip);
   const p = buildPrompt(d);
   if (!p) return fail('Unknown action');
   if (await throttled(env, ip)) return fail('Slow down a little — try again in a minute', 429);

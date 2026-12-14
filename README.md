@@ -2,6 +2,13 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.13: real Kreyòl voice
+Phones don't ship a Haitian Creole voice, so the system was reading Kreyòl with another language's voice (often Spanish) and mispronouncing it.
+- Kreyòl now plays through a **cloud Kreyòl voice** (OpenAI `gpt-4o-mini-tts`, told to read by Kreyòl spelling, not Spanish or French). Each line is cached on the phone, so it replays instantly and offline. Needs `OPENAI_API_KEY` on the server (optional `YAPSI_TTS_MODEL`, `YAPSI_TTS_VOICE`).
+- Without the cloud voice (offline for a new line, or no OpenAI key), Yapsi reads Kreyòl with a **French voice after respelling it for French rules** (e → é, final consonants kept, hard g, s never z), which is far closer than Spanish.
+- The same cloud voice steps in for any other language your phone has no voice for.
+- **Speaking practice in Kreyòl** now listens with French recognition (no browser recognizes Kreyòl) and scores by sound instead of spelling.
+
 ## New in 4.12: more phrases and replies
 - Phrasebook grows from 39 to 80 phrases in all 12 languages, with new tabs: **🙂 Everyday** (Of course, Really?, Wait a moment, Let's go, I'm hungry, Happy birthday…), **🍽️ Eating out** (a table for two, the menu, not spicy, I'm allergic to nuts, the check), **🛍️ Shopping** (just looking, smaller size, pay by card, too expensive, I'll take it).
 - **🔁 Replies**: what people say to you and natural ways to answer (How are you? → I'm fine, thanks / Very well, and you? / Not bad / So-so).
