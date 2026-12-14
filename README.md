@@ -2,6 +2,12 @@
 
 Visual language-learning PWA: point the camera at anything, tap it, learn the word in 12 languages, and practise with an AI coach that listens and corrects you.
 
+## New in 4.12: more phrases and replies
+- Phrasebook grows from 39 to 80 phrases in all 12 languages, with new tabs: **🙂 Everyday** (Of course, Really?, Wait a moment, Let's go, I'm hungry, Happy birthday…), **🍽️ Eating out** (a table for two, the menu, not spicy, I'm allergic to nuts, the check), **🛍️ Shopping** (just looking, smaller size, pay by card, too expensive, I'll take it).
+- **🔁 Replies**: what people say to you and natural ways to answer (How are you? → I'm fine, thanks / Very well, and you? / Not bad / So-so).
+- **🎭 Answer me**: someone says a line, you pick a natural reply, then say it out loud and get scored.
+- New phrases flow into Pronounce, Fast ears and Sound it out automatically.
+
 ## New in 4.11: 🎨 Colors
 - **Colors**: 11 basic colors in all 12 languages, with swatches, readings, 🔤 Sound it out tiles, 🔊 and 🎙️ say-it scoring. ➕ adds them all to your study plan.
 - **🎯 Color quiz**: swatch → pick the word, hear the word → tap the color, and "what color is the 🍌?".
