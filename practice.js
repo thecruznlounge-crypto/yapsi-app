@@ -8,6 +8,23 @@ const PHRASE_CATS = [
   { id: 'ask', icon: '❓', name: 'Questions' },
   { id: 'reply', icon: '💬', name: 'Responses' },
   { id: 'dir', icon: '🧭', name: 'Directions' },
+  { id: 'every', icon: '🙂', name: 'Everyday' },
+  { id: 'food', icon: '🍽️', name: 'Eating out' },
+  { id: 'shop', icon: '🛍️', name: 'Shopping' },
+  { id: 'pairs', icon: '🔁', name: 'Replies' },
+];
+// Call & response: a line someone says to you → natural ways to answer (English keys into PHRASES).
+const PAIRS = [
+  ['How are you?', ["I'm fine, thanks", 'Very well, and you?', 'Not bad', 'So-so']],
+  ['Thank you', ["You're welcome", 'My pleasure', 'No problem']],
+  ["What's your name?", ['My name is Ana', "I'm Ana, and you?"]],
+  ['Nice to meet you', ['Nice to meet you too']],
+  ['Where are you from?', ["I'm from the United States", "I'm from Mexico"]],
+  ['Do you speak English?', ['A little', 'Yes, of course', 'No, sorry']],
+  ['Can you help me?', ['Sure, what do you need?', 'Yes, of course', "Sorry, I'm busy"]],
+  ["I'm sorry", ['No problem']],
+  ['Water, please', ['Here you go']],
+  ['See you later', ['See you!', 'Goodbye']],
 ];
 const PHRASES = `greet|Hello|Hola|Hola|Bonjour|Olá|Ciao|Hallo|こんにちは|안녕하세요|你好|مرحبا|Bonjou|konnichiwa|nǐ hǎo|marḥaban
 greet|Good morning|Buenos días|Buenos días|Bonjour|Bom dia|Buongiorno|Guten Morgen|おはようございます|좋은 아침이에요|早上好|صباح الخير|Bonjou|ohayō gozaimasu|zǎoshang hǎo|ṣabāḥ al-khayr
@@ -47,9 +64,58 @@ dir|It's near here|Está cerca de aquí|Está cerca de aquí|C'est près d'ici|F
 dir|It's far|Está lejos|Está lejos|C'est loin|Fica longe|È lontano|Es ist weit|遠いです|멀어요|很远|إنه بعيد|Li lwen|tōi desu|hěn yuǎn|innahu baʿīd
 dir|It's on the corner|Está en la esquina|Está en la esquina|C'est au coin|Fica na esquina|È all'angolo|Es ist an der Ecke|角にあります|모퉁이에 있어요|在拐角|إنه عند الزاوية|Li nan kwen an|kado ni arimasu|zài guǎijiǎo|innahu ʿinda az-zāwiya
 dir|It's across the street|Está al otro lado de la calle|Está al otro lado de la calle|C'est de l'autre côté de la rue|Fica do outro lado da rua|È dall'altra parte della strada|Es ist auf der anderen Straßenseite|道の向かいにあります|길 건너편에 있어요|在马路对面|إنه على الجانب الآخر من الشارع|Li lòt bò lari a|michi no mukai ni arimasu|zài mǎlù duìmiàn|innahu ʿalā al-jānib al-ākhar min ash-shāriʿ
-dir|Stop here, please|Pare aquí, por favor|Pare aquí, por favor|Arrêtez-vous ici, s'il vous plaît|Pare aqui, por favor|Si fermi qui, per favore|Halten Sie bitte hier|ここで止めてください|여기서 세워 주세요|请在这里停|توقف هنا من فضلك|Kanpe la a, tanpri|koko de tomete kudasai|qǐng zài zhèlǐ tíng|tawaqqaf hunā min faḍlik`
+dir|Stop here, please|Pare aquí, por favor|Pare aquí, por favor|Arrêtez-vous ici, s'il vous plaît|Pare aqui, por favor|Si fermi qui, per favore|Halten Sie bitte hier|ここで止めてください|여기서 세워 주세요|请在这里停|توقف هنا من فضلك|Kanpe la a, tanpri|koko de tomete kudasai|qǐng zài zhèlǐ tíng|tawaqqaf hunā min faḍlik
+every|Of course|Claro|Claro|Bien sûr|Claro|Certo|Natürlich|もちろん|물론이죠|当然|بالتأكيد|Natirèlman|mochiron|dāngrán|bit-taʾkīd
+every|Really?|¿En serio?|¿En serio?|C'est vrai ?|Sério?|Davvero?|Wirklich?|本当？|정말요?|真的吗？|حقا؟|Seryezman?|hontō|zhēn de ma|ḥaqqan
+every|Wait a moment|Espera un momento|Espera un momento|Attends un instant|Espera um momento|Aspetta un momento|Warte einen Moment|ちょっと待って|잠깐만요|等一下|انتظر لحظة|Tann yon ti moman|chotto matte|děng yíxià|intaẓir laḥẓa
+every|Let's go|Vamos|Vamos|On y va|Vamos|Andiamo|Los geht's|行こう|가요|走吧|هيا بنا|Ann ale|ikō|zǒu ba|hayyā binā
+every|Good idea|Buena idea|Buena idea|Bonne idée|Boa ideia|Buona idea|Gute Idee|いい考えですね|좋은 생각이에요|好主意|فكرة جيدة|Bon lide|ii kangae desu ne|hǎo zhǔyì|fikra jayyida
+every|Let me think|Déjame pensar|Déjame pensar|Laisse-moi réfléchir|Deixa eu pensar|Fammi pensare|Lass mich überlegen|ちょっと考えさせて|생각 좀 해볼게요|让我想想|دعني أفكر|Kite m reflechi|chotto kangaesasete|ràng wǒ xiǎngxiang|daʿnī ufakkir
+every|I'm hungry|Tengo hambre|Tengo hambre|J'ai faim|Estou com fome|Ho fame|Ich habe Hunger|お腹がすきました|배고파요|我饿了|أنا جائع|Mwen grangou|onaka ga sukimashita|wǒ è le|anā jāʾiʿ
+every|I'm tired|Estoy cansado|Estoy cansado|Je suis fatigué|Estou cansado|Sono stanco|Ich bin müde|疲れました|피곤해요|我累了|أنا متعب|Mwen fatige|tsukaremashita|wǒ lèi le|anā mutʿab
+every|I love it|Me encanta|Me encanta|J'adore|Adorei|Mi piace tantissimo|Ich liebe es|大好きです|정말 좋아요|我很喜欢|أحببته كثيرا|Mwen renmen l anpil|daisuki desu|wǒ hěn xǐhuan|aḥbabtuhu kathīran
+every|Be careful|Ten cuidado|Ten cuidado|Fais attention|Tome cuidado|Stai attento|Pass auf|気をつけて|조심하세요|小心|انتبه|Fè atansyon|ki o tsukete|xiǎoxīn|intabih
+every|Congratulations!|¡Enhorabuena!|¡Felicidades!|Félicitations !|Parabéns!|Congratulazioni!|Herzlichen Glückwunsch!|おめでとうございます！|축하해요!|恭喜！|مبروك!|Felisitasyon!|omedetō gozaimasu|gōngxǐ|mabrūk
+every|Happy birthday!|¡Feliz cumpleaños!|¡Feliz cumpleaños!|Joyeux anniversaire !|Feliz aniversário!|Buon compleanno!|Alles Gute zum Geburtstag!|お誕生日おめでとう！|생일 축하해요!|生日快乐！|عيد ميلاد سعيد!|Bòn fèt!|o-tanjōbi omedetō|shēngrì kuàilè|ʿīd mīlād saʿīd
+food|A table for two, please|Una mesa para dos, por favor|Una mesa para dos, por favor|Une table pour deux, s'il vous plaît|Uma mesa para dois, por favor|Un tavolo per due, per favore|Einen Tisch für zwei, bitte|二人です|두 명이에요|两位|طاولة لشخصين من فضلك|Yon tab pou de moun, tanpri|futari desu|liǎng wèi|ṭāwila li-shakhṣayn min faḍlik
+food|The menu, please|La carta, por favor|El menú, por favor|La carte, s'il vous plaît|O cardápio, por favor|Il menù, per favore|Die Speisekarte, bitte|メニューをお願いします|메뉴 주세요|请给我菜单|القائمة من فضلك|Meni an, tanpri|menyū o onegai shimasu|qǐng gěi wǒ càidān|al-qāʾima min faḍlik
+food|I'd like this|Quiero esto|Quiero esto|Je voudrais ceci|Eu quero isto|Vorrei questo|Ich möchte das|これをください|이거 주세요|我要这个|أريد هذا|Mwen ta renmen sa a|kore o kudasai|wǒ yào zhège|urīd hādhā
+food|Water, please|Agua, por favor|Agua, por favor|De l'eau, s'il vous plaît|Água, por favor|Acqua, per favore|Wasser, bitte|お水をください|물 주세요|请给我水|ماء من فضلك|Dlo, tanpri|o-mizu o kudasai|qǐng gěi wǒ shuǐ|māʾ min faḍlik
+food|It's delicious!|¡Está delicioso!|¡Está delicioso!|C'est délicieux !|Está delicioso!|È buonissimo!|Das ist lecker!|おいしい！|맛있어요!|很好吃！|إنه لذيذ!|Li bon anpil!|oishii|hěn hǎochī|innahu ladhīdh
+food|Not spicy, please|Sin picante, por favor|Sin picante, por favor|Pas épicé, s'il vous plaît|Sem pimenta, por favor|Non piccante, per favore|Nicht scharf, bitte|辛くしないでください|안 맵게 해 주세요|请不要辣|بدون حار من فضلك|Pa pike, tanpri|karaku shinaide kudasai|qǐng bú yào là|bidūn ḥārr min faḍlik
+food|I'm allergic to nuts|Soy alérgico a los frutos secos|Soy alérgico a las nueces|Je suis allergique aux noix|Sou alérgico a nozes|Sono allergico alla frutta secca|Ich bin allergisch gegen Nüsse|ナッツアレルギーです|견과류 알레르기가 있어요|我对坚果过敏|عندي حساسية من المكسرات|Mwen fè alèji ak nwa|nattsu arerugī desu|wǒ duì jiānguǒ guòmǐn|ʿindī ḥassāsiyya min al-mukassarāt
+food|The check, please|La cuenta, por favor|La cuenta, por favor|L'addition, s'il vous plaît|A conta, por favor|Il conto, per favore|Die Rechnung, bitte|お会計お願いします|계산서 주세요|买单|الحساب من فضلك|Bòdwo a, tanpri|o-kaikei onegai shimasu|mǎidān|al-ḥisāb min faḍlik
+shop|I'm just looking|Solo estoy mirando|Solo estoy mirando|Je regarde seulement|Só estou olhando|Sto solo guardando|Ich schaue nur|見ているだけです|그냥 구경하는 거예요|我只是看看|أنا أتفرج فقط|Mwen jis ap gade|mite iru dake desu|wǒ zhǐshì kànkan|anā atafarraj faqaṭ
+shop|Do you have a smaller size?|¿Tiene una talla más pequeña?|¿Tiene una talla más pequeña?|Vous avez une taille plus petite ?|Tem um tamanho menor?|Avete una taglia più piccola?|Haben Sie das eine Nummer kleiner?|もっと小さいサイズはありますか？|더 작은 사이즈 있어요?|有小一点的吗？|هل عندك مقاس أصغر؟|Èske ou gen yon gwosè pi piti?|motto chiisai saizu wa arimasu ka|yǒu xiǎo yìdiǎn de ma|hal ʿindak maqās aṣghar
+shop|Can I pay by card?|¿Puedo pagar con tarjeta?|¿Puedo pagar con tarjeta?|Je peux payer par carte ?|Posso pagar com cartão?|Posso pagare con la carta?|Kann ich mit Karte zahlen?|カードで払えますか？|카드로 계산할 수 있어요?|可以刷卡吗？|هل يمكنني الدفع بالبطاقة؟|Èske m ka peye ak kat?|kādo de haraemasu ka|kěyǐ shuākǎ ma|hal yumkinunī ad-dafʿ bil-biṭāqa
+shop|That's too expensive|Es demasiado caro|Es demasiado caro|C'est trop cher|É caro demais|È troppo caro|Das ist zu teuer|高すぎます|너무 비싸요|太贵了|هذا غالٍ جدا|Sa twò chè|takasugimasu|tài guì le|hādhā ghālin jiddan
+shop|I'll take it|Me lo llevo|Me lo llevo|Je le prends|Vou levar|Lo prendo|Ich nehme es|これにします|이걸로 할게요|我要了|سآخذه|M ap pran l|kore ni shimasu|wǒ yào le|saʾākhudhuh
+shop|A bag, please|Una bolsa, por favor|Una bolsa, por favor|Un sac, s'il vous plaît|Uma sacola, por favor|Una busta, per favore|Eine Tüte, bitte|袋をください|봉투 주세요|请给我一个袋子|كيس من فضلك|Yon sache, tanpri|fukuro o kudasai|qǐng gěi wǒ yí ge dàizi|kīs min faḍlik
+reply2|Very well, and you?|Muy bien, ¿y tú?|Muy bien, ¿y tú?|Très bien, et toi ?|Muito bem, e você?|Molto bene, e tu?|Sehr gut, und dir?|元気です。あなたは？|잘 지내요. 당신은요?|很好，你呢？|بخير، وأنت؟|Trè byen, e ou menm?|genki desu. anata wa|hěn hǎo, nǐ ne|bikhayr, wa-anta
+reply2|Not bad|Nada mal|Nada mal|Pas mal|Nada mal|Non c'è male|Nicht schlecht|悪くないです|나쁘지 않아요|还不错|لا بأس|Pa pi mal|waruku nai desu|hái búcuò|lā baʾs
+reply2|So-so|Más o menos|Más o menos|Comme ci, comme ça|Mais ou menos|Così così|Es geht|まあまあです|그저 그래요|马马虎虎|عادي|Konsa konsa|māmā desu|mǎmǎhūhū|ʿādī
+reply2|My pleasure|Es un placer|Con gusto|Avec plaisir|O prazer é meu|Con piacere|Gern|いえいえ|별말씀을요|不用谢|بكل سرور|Avèk plezi|ie ie|búyòng xiè|bi-kull surūr
+reply2|I'm Ana, and you?|Soy Ana, ¿y tú?|Soy Ana, ¿y tú?|Je suis Ana, et toi ?|Sou a Ana, e você?|Sono Ana, e tu?|Ich bin Ana, und du?|アナです。あなたは？|아나예요. 당신은요?|我是安娜，你呢？|أنا آنا، وأنت؟|Se Ana, e ou menm?|Ana desu. anata wa|wǒ shì Ānnà, nǐ ne|anā Ānā, wa-anta
+reply2|I'm from the United States|Soy de Estados Unidos|Soy de Estados Unidos|Je viens des États-Unis|Sou dos Estados Unidos|Sono degli Stati Uniti|Ich komme aus den USA|アメリカから来ました|미국에서 왔어요|我来自美国|أنا من الولايات المتحدة|Mwen soti Etazini|amerika kara kimashita|wǒ láizì Měiguó|anā min al-wilāyāt al-muttaḥida
+reply2|I'm from Mexico|Soy de México|Soy de México|Je viens du Mexique|Sou do México|Sono del Messico|Ich komme aus Mexiko|メキシコから来ました|멕시코에서 왔어요|我来自墨西哥|أنا من المكسيك|Mwen soti Meksik|mekishiko kara kimashita|wǒ láizì Mòxīgē|anā min al-Maksīk
+reply2|A little|Un poco|Un poco|Un peu|Um pouco|Un po'|Ein bisschen|少しだけ|조금요|一点点|قليلا|Yon ti kras|sukoshi dake|yìdiǎndiǎn|qalīlan
+reply2|Yes, of course|Sí, claro|Sí, claro|Oui, bien sûr|Sim, claro|Sì, certo|Ja, natürlich|はい、もちろん|네, 물론이죠|当然会|نعم، بالتأكيد|Wi, natirèlman|hai, mochiron|dāngrán huì|naʿam, bit-taʾkīd
+reply2|No, sorry|No, lo siento|No, lo siento|Non, désolé|Não, desculpa|No, mi dispiace|Nein, tut mir leid|いいえ、すみません|아니요, 죄송해요|不会，对不起|لا، آسف|Non, padon|iie, sumimasen|bú huì, duìbuqǐ|lā, āsif
+reply2|Sure, what do you need?|Claro, ¿qué necesitas?|Claro, ¿qué necesitas?|Bien sûr, de quoi as-tu besoin ?|Claro, do que você precisa?|Certo, di cosa hai bisogno?|Klar, was brauchst du?|いいですよ。何ですか？|네, 뭐가 필요하세요?|当然，你需要什么？|طبعا، ماذا تحتاج؟|Wi, kisa ou bezwen?|ii desu yo. nan desu ka|dāngrán, nǐ xūyào shénme|ṭabʿan, mādhā taḥtāj
+reply2|Sorry, I'm busy|Lo siento, estoy ocupado|Lo siento, estoy ocupado|Désolé, je suis occupé|Desculpa, estou ocupado|Mi dispiace, sono occupato|Tut mir leid, ich habe zu tun|すみません、今忙しいです|죄송해요, 지금 바빠요|对不起，我现在很忙|آسف، أنا مشغول|Padon, mwen okipe|sumimasen, ima isogashii desu|duìbuqǐ, wǒ xiànzài hěn máng|āsif, anā mashghūl
+reply2|Nice to meet you too|Igualmente|Igualmente|Moi de même|Igualmente|Piacere mio|Freut mich auch|こちらこそ、よろしくお願いします|저도 반가워요|我也很高兴认识你|وأنا أيضا|Mwen kontan rankontre ou tou|kochira koso, yoroshiku onegai shimasu|wǒ yě hěn gāoxìng rènshi nǐ|wa-anā ayḍan
+reply2|See you!|¡Nos vemos!|¡Nos vemos!|À plus !|Até mais!|Ci vediamo!|Bis dann!|じゃあね！|또 봐요!|拜拜！|إلى اللقاء!|Babay!|jā ne|bàibai|ilā al-liqāʾ
+reply2|Here you go|Aquí tienes|Aquí tienes|Voilà|Aqui está|Ecco a te|Bitte schön|はい、どうぞ|여기 있어요|给你|تفضل|Men li|hai, dōzo|gěi nǐ|tafaḍḍal`
   .split('\n')
   .map((x) => x.trim().split('|'));
+// Replies that could fit many questions: never used as a wrong answer in Answer me.
+const FLEX_REPLIES = ['No problem', 'Yes, of course', 'No, sorry', "Sorry, I'm busy", 'Of course'];
+const phByEn = (en) => PHRASES.find((p) => p[1] === en);
+// Phrases for a tab: Replies = every question with its answers.
+function catList(id) {
+  if (id === 'pairs') return [...new Set(PAIRS.flat(2))].map((en) => phrase(phByEn(en)));
+  return PHRASES.filter((p) => p[0] === id).map(phrase);
+}
 const PH_READ = { 'ja-JP': 13, 'zh-CN': 14, 'ar-SA': 15 };
 const phCol = (l) => codes.indexOf(l) + 1;
 const phKey = (p) => 'ph:' + p[1];
@@ -85,17 +151,23 @@ function phrasesView(cat = 'greet') {
   tabs.className = 'row';
   PHRASE_CATS.forEach((k) => tabs.append(pill(k.icon + ' ' + k.name, () => phrasesView(k.id), k.id === cat)));
   c.append(tabs);
-  const list = PHRASES.filter((p) => p[0] === cat).map(phrase);
+  const list = cat === 'pairs' ? PAIRS.flatMap(([q, a]) => [q, ...a]).map((en) => phrase(phByEn(en))) : catList(cat);
   const best = load('yapsiPron_' + lang, {});
-  c.append(pill('🗣️ Practise saying these', () => pronounce(list, PHRASE_CATS.find((k) => k.id === cat).name)));
+  c.append(pill('🗣️ Practise saying these', () => pronounce(catList(cat), PHRASE_CATS.find((k) => k.id === cat).name)));
+  if (cat === 'pairs') {
+    c.append(pill('🎭 Answer me: pick a reply', answerMe));
+    c.append(node('p', 'When someone says this to you… here’s how people answer.'));
+  }
+  const replyOf = new Set(cat === 'pairs' ? PAIRS.flatMap((x) => x[1]) : []);
+  const qOf = new Set(cat === 'pairs' ? PAIRS.map((x) => x[0]) : []);
   list.forEach((d) => {
     const e = node('div', ''),
       t = node('div', ''),
       fb = node('div', '');
-    e.className = 'entry';
+    e.className = 'entry' + (replyOf.has(d.english) && !qOf.has(d.english) ? ' reply' : qOf.has(d.english) ? ' ask' : '');
     fb.className = 'fb';
     fb.hidden = true;
-    const w = node('p', d.word);
+    const w = node('p', (e.classList.contains('reply') ? '↳ ' : e.classList.contains('ask') ? '💬 ' : '') + d.word);
     w.className = 'word';
     t.append(w);
     if (d.pronunciation) t.append(node('small', d.pronunciation));
@@ -180,7 +252,7 @@ function pronounceMenu() {
   };
   tile('🗂️', 'Things I looked up', L.length + ' items', () => shuffle(L).slice(0, 10), 'My lookups');
   PHRASE_CATS.forEach((k) =>
-    tile(k.icon, k.name, PHRASES.filter((p) => p[0] === k.id).length + ' phrases', () => PHRASES.filter((p) => p[0] === k.id).map(phrase), k.name),
+    tile(k.icon, k.name, catList(k.id).length + ' phrases', () => catList(k.id), k.name),
   );
   const weak = () =>
     [...L, ...PHRASES.map(phrase)]
@@ -556,6 +628,70 @@ function fastEars() {
       node('small', top >= 4 ? 'You’re keeping up with native speed.' : 'Keep going: two clean rounds in a row speeds things up.'),
     );
     box.append(pill('Play again', fastEars), pill('Back to Play', () => openPanel('dictionary', 'play')));
+  };
+  ask();
+}
+
+// ---------- 🎭 Answer me: someone says a line, you pick (and say) a natural reply ----------
+function answerMe() {
+  const c = panel('🎭 Answer me');
+  const info = node('small', ''),
+    box = node('div', '');
+  c.append(info, box);
+  const order = shuffle(PAIRS);
+  const ROUNDS = Math.min(8, order.length);
+  let i = 0,
+    score = 0;
+  const ask = () => {
+    if (i >= ROUNDS) return end();
+    box.replaceChildren();
+    info.textContent = 'Round ' + (i + 1) + '/' + ROUNDS + ' · ' + score + ' correct';
+    const [q, answers] = order[i];
+    const qd = phrase(phByEn(q));
+    const good = phrase(phByEn(pick(answers)));
+    const wrongs = shuffle(PAIRS.filter((x) => x[0] !== q).flatMap((x) => x[1]).filter((a) => !answers.includes(a) && a !== q && !FLEX_REPLIES.includes(a)))
+      .slice(0, 2)
+      .map((a) => phrase(phByEn(a)));
+    const bubble = node('div', '');
+    bubble.className = 'fb said';
+    const w = node('p', '🧑 ' + qd.word);
+    w.className = 'word';
+    bubble.append(w);
+    if (qd.pronunciation) bubble.append(node('small', qd.pronunciation));
+    if (lang !== native) bubble.append(node('small', flags[codes.indexOf(native)] + ' ' + qd.native_word));
+    box.append(node('p', 'Someone says to you:'), bubble, button('sound', 'Hear it again', () => say(qd.word, lang)), node('p', 'Your reply:'));
+    say(qd.word, lang);
+    const btns = [];
+    shuffle([good, ...wrongs]).forEach((o) => {
+      const b = pill(o.word, () => {
+        btns.forEach((z) => (z.disabled = true));
+        const ok = o === good;
+        b.classList.add(ok ? 'right' : 'wrong');
+        if (!ok) btns.find((z) => z.dataset.en === good.english)?.classList.add('right');
+        if (ok) score++;
+        say(good.word, lang);
+        const fb = node('div', '');
+        fb.className = 'fb';
+        fb.hidden = true;
+        const more = answers.filter((a) => a !== good.english).map((a) => phrase(phByEn(a)).word);
+        const note = node('small', (lang !== native ? flags[codes.indexOf(native)] + ' ' + good.native_word : '') + (more.length ? '  ·  Also: ' + more.join(' / ') : ''));
+        const nav = node('div', '');
+        nav.className = 'row';
+        nav.append(pill('🎙️ Say your reply', () => sayIt(good, fb)), pill(i + 1 < ROUNDS ? 'Next ›' : 'Finish', () => (i++, ask())));
+        box.append(note, nav, fb);
+      });
+      b.classList.add('opt');
+      b.dataset.en = o.english;
+      btns.push(b);
+      box.append(b);
+    });
+  };
+  const end = () => {
+    box.replaceChildren();
+    info.textContent = '';
+    logDay('games');
+    award(score * 3 + 5, null);
+    box.append(node('h2', score + ' / ' + ROUNDS), pill('Play again', answerMe), pill('🔁 Replies', () => phrasesView('pairs')));
   };
   ask();
 }

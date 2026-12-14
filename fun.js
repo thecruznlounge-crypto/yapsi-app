@@ -254,6 +254,7 @@ function playHub(c) {
   tile('🖼️', 'Photo match', photoMatch);
   tile('🗣️', 'Pronounce', pronounceMenu);
   tile('💬', 'Phrases', () => phrasesView());
+  tile('🎭', 'Answer me', answerMe);
   tile('📗', 'Home Dex', dexView);
   tile('📍', 'My places', placesView);
   tile('⚡', 'Speed match', () => speedMatch());
