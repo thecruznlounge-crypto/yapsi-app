@@ -263,11 +263,96 @@ function utter(t, l, rate) {
   }
   return u;
 }
+// Speech for Kreyòl is recognised with French; compare both by sound, not spelling.
+function soundKey(t, l) {
+  if (l !== 'ht-HT') return t;
+  return (t || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/eau|au/g, 'o')
+    .replace(/oi/g, 'wa')
+    .replace(/ou/g, 'u')
+    .replace(/qu|c(?=[aou])|ck/g, 'k')
+    .replace(/c(?=[eiy])|ç/g, 's')
+    .replace(/ph/g, 'f')
+    .replace(/ch|sh/g, 'x')
+    .replace(/gu(?=[ei])/g, 'g')
+    .replace(/ai|ei|et\b|er\b|ez\b/g, 'e')
+    .replace(/ain|ein|in(?![aeiou])|un/g, 'en')
+    .replace(/am(?=[bp])|an|em(?=[bp])/g, 'an')
+    .replace(/w/g, 'u')
+    .replace(/y/g, 'i')
+    .replace(/h/g, '')
+    .replace(/([a-z])\1+/g, '$1')
+    .replace(/([a-z]{2,})[stde]\b/g, '$1');
+}
+// Haitian Creole: phones have no Kreyòl voice, so the system falls back to another language
+// (often Spanish) and mispronounces it. Use a cloud Kreyòl voice (cached for offline replay);
+// without one, read it with a French voice after respelling Kreyòl for French rules.
+const CLOUD_VOICE = ['ht-HT'];
+const needsCloud = (l) => CLOUD_VOICE.includes(l) || (l !== 'en-US' && voices.length && !voiceFor(l) && localStorage.yapsiCloudVoice !== 'off');
+let kAudio = null,
+  noCloudTTS = false;
+function hush() {
+  window.speechSynthesis?.cancel();
+  if (kAudio) {
+    kAudio.onended = kAudio.onerror = null;
+    kAudio.pause();
+    kAudio = null;
+  }
+}
+// Kreyòl spelling → French spelling so a French voice reads it the Kreyòl way.
+function htForFrench(t) {
+  return t
+    .split(/(\s+|[.,!?;:]+)/)
+    .map((w) => {
+      if (!/[a-zà-ÿ]/i.test(w)) return w;
+      let x = w.toLowerCase();
+      x = x.replace(/ò/g, 'o').replace(/g(?=[eiyè])/g, 'gu').replace(/(?<=[aeiouèòy])s(?=[aeiouèòy])/g, 'ss');
+      x = x.replace(/e$/, 'é').replace(/e(?=[bcdfgjklmpqrstvz]$)/, 'è');
+      x = x.replace(/in$/, 'ine');
+      x = x.replace(/([^aeiouèòyéw])$/, (m) => (/[bcdfgkpqtvz]/.test(m) ? m + 'e' : m));
+      return x;
+    })
+    .join('');
+}
+async function cloudSay(t, l, done, rate) {
+  hush();
+  const key = '/tts/' + l + '/' + encodeURIComponent(t);
+  let url = typeof getURL === 'function' ? await getURL('yapsi-tts', key) : '';
+  if (!url && navigator.onLine && !noCloudTTS) {
+    try {
+      const r = await api({ action: 'tts', text: t, language: langName(l) });
+      if (r.audio) {
+        const blob = await (await fetch(r.audio)).blob();
+        if (typeof putBlob === 'function') putBlob('yapsi-tts', key, blob);
+        url = URL.createObjectURL(blob);
+      }
+    } catch (e) {
+      if (/not available|501/i.test(e.message)) noCloudTTS = true;
+    }
+  }
+  if (url) {
+    const a = new Audio(url);
+    a.playbackRate = Math.max(0.5, Math.min(2, (rate || Number(localStorage.yapsiSpeed || 0.9)) / 0.9));
+    a.onended = a.onerror = () => done?.();
+    kAudio = a;
+    return a.play().catch(() => done?.());
+  }
+  // offline / no cloud voice: French voice, Kreyòl-respelled
+  if (l === 'ht-HT') return say(htForFrench(t), 'fr-FR', done, rate);
+  let u = utter(t, l, rate);
+  if (done) u.onend = u.onerror = done;
+  window.speechSynthesis?.speak(u);
+}
 function say(t, l = lang, done, rate) {
+  if (needsCloud(l)) return cloudSay(t, l, done, rate);
   if (!window.speechSynthesis) {
     status('Speech playback unavailable');
     return done?.();
   }
+  if (kAudio) hush();
   let u = utter(t, l, rate);
   if (done) {
     u.onend = done;
@@ -281,6 +366,7 @@ function sayAll(list, done) {
     next = () => {
       if (i >= list.length) return done?.();
       let [t, l, r] = list[i++];
+      if (needsCloud(l || lang)) return cloudSay(t, l || lang, next, r);
       let u = utter(t, l || lang, r);
       u.onend = next;
       u.onerror = next;
@@ -294,13 +380,13 @@ let recog;
 function listen(cb, l = lang, miss) {
   let R = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!R) return status('Voice input unavailable; use text instead.');
-  speechSynthesis.cancel();
+  hush();
   try {
     recog?.abort();
   } catch (e) {}
   let r = (recog = new R()),
     got = false;
-  r.lang = l;
+  r.lang = l === 'ht-HT' ? 'fr-FR' : l;
   r.onresult = (e) => {
     got = true;
     cb(e.results[0][0].transcript);
@@ -1688,8 +1774,8 @@ function practice(d, fb) {
   fb.textContent = 'Say: ' + d.word;
   listen(
     async (t) => {
-      let a = norm(t),
-        w = norm(d.word),
+      let a = norm(soundKey(t, d.lang)),
+        w = norm(soundKey(d.word, d.lang)),
         core = w.split(' ').pop(),
         score = Math.max(sim(a, w), sim(a, core), a.includes(core) ? 1 : 0);
       if (score >= 0.8) {

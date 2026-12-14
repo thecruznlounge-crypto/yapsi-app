@@ -189,8 +189,8 @@ function phrasesView(cat = 'greet') {
 // ---------- pronunciation ----------
 const stars = (s) => '★'.repeat(s >= 90 ? 3 : s >= 70 ? 2 : s >= 40 ? 1 : 0).padEnd(3, '☆');
 function heardScore(heard, target) {
-  const a = norm(heard),
-    w = norm(target);
+  const a = norm(soundKey(heard, lang)),
+    w = norm(soundKey(target, lang));
   if (!a) return 0;
   const words = w.split(' ').filter(Boolean);
   let s = sim(a, w);
